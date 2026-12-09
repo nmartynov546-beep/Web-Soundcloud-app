@@ -90,6 +90,7 @@ namespace SoundCloudDesktop
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void Run(string[] args)
         {
+            NativeMethods.DisablePowerThrottling();
             NativeMethods.EnableDpiAwareness();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);

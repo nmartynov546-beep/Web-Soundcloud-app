@@ -651,7 +651,7 @@ namespace SoundCloudDesktop
 
             try
             {
-                string browserArgs = "--autoplay-policy=no-user-gesture-required";
+                string browserArgs = "--disable-features=CalculateNativeWinOcclusion,IntensiveWakeUpThrottling,UseEcoQoSForBackgroundProcess --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --autoplay-policy=no-user-gesture-required --disable-quic";
                 try
                 {
                     _bypassProxy = BypassProxy.Start(BypassConfig.FromSettings(_settings));

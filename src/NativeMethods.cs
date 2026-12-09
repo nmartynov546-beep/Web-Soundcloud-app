@@ -32,7 +32,38 @@ namespace SoundCloudDesktop
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         public static extern IntPtr LoadLibrary(string lpLibFileName);
 
+        [DllImport("kernel32.dll")]
+        private static extern IntPtr GetCurrentProcess();
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool SetProcessInformation(IntPtr hProcess, int ProcessInformationClass, ref PROCESS_POWER_THROTTLING_STATE ProcessInformation, int ProcessInformationSize);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct PROCESS_POWER_THROTTLING_STATE
+        {
+            public uint Version;
+            public uint ControlMask;
+            public uint StateMask;
+        }
+
         public const int SW_RESTORE = 9;
+
+        public static void DisablePowerThrottling()
+        {
+            try
+            {
+                PROCESS_POWER_THROTTLING_STATE state = new PROCESS_POWER_THROTTLING_STATE();
+                state.Version = 1;
+                // PROCESS_POWER_THROTTLING_EXECUTION_SPEED (1) | PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION (4)
+                state.ControlMask = 1u | 4u;
+                state.StateMask = 0u;
+                SetProcessInformation(GetCurrentProcess(), 4, ref state, Marshal.SizeOf(typeof(PROCESS_POWER_THROTTLING_STATE)));
+            }
+            catch
+            {
+                // Ignore on older Windows versions
+            }
+        }
 
         public static void EnableDpiAwareness()
         {

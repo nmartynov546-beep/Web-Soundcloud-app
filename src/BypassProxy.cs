@@ -114,6 +114,22 @@ namespace SoundCloudDesktop
         private const int ReadTimeoutMs = 4000;
         private const int FallbackAttemptTimeoutMs = 2500;
         private const int DohTimeoutMs = 3000;
+        private const int DohFreshMinSecs = 300;
+        private const int DohFreshMaxSecs = 900;
+        private const int DohStaleSecs = 1800;
+
+        private static readonly string[] PrewarmHosts = new string[]
+        {
+            "soundcloud.com",
+            "api-v2.soundcloud.com",
+            "a-v2.sndcdn.com",
+            "cf-hls-media.sndcdn.com",
+            "cf-hls-opus-media.sndcdn.com",
+            "cf-media.sndcdn.com",
+            "i1.sndcdn.com",
+            "wave.sndcdn.com",
+            "playback.media-streaming.soundcloud.cloud"
+        };
 
         private static readonly string[] DohEndpoints = new string[]
         {
@@ -142,7 +158,8 @@ namespace SoundCloudDesktop
         private sealed class DohCacheEntry
         {
             public List<IPAddress> Addresses;
-            public DateTime ExpiresAtUtc;
+            public DateTime FreshUntilUtc;
+            public DateTime StaleUntilUtc;
         }
 
         internal sealed class ParsedProxyUrl
@@ -160,9 +177,10 @@ namespace SoundCloudDesktop
         private readonly object _configLock = new object();
         private readonly ReaderWriterLockSlim _dohCacheLock = new ReaderWriterLockSlim();
         private readonly Dictionary<string, DohCacheEntry> _dohCache = new Dictionary<string, DohCacheEntry>(StringComparer.OrdinalIgnoreCase);
+        private readonly object _dohInFlightLock = new object();
+        private readonly HashSet<string> _dohInFlight = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly ReaderWriterLockSlim _strategyCacheLock = new ReaderWriterLockSlim();
         private readonly Dictionary<string, BypassStrategy> _strategyCache = new Dictionary<string, BypassStrategy>(StringComparer.OrdinalIgnoreCase);
-        private readonly JavaScriptSerializer _json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
 
         private BypassConfig _config;
         private int _dohServerIdx;
@@ -197,6 +215,12 @@ namespace SoundCloudDesktop
                 {
                     ServicePointManager.DefaultConnectionLimit = 32;
                 }
+                int minWorker, minIo;
+                ThreadPool.GetMinThreads(out minWorker, out minIo);
+                if (minWorker < 64 || minIo < 64)
+                {
+                    ThreadPool.SetMinThreads(Math.Max(minWorker, 64), Math.Max(minIo, 64));
+                }
             }
             catch
             {
@@ -213,8 +237,27 @@ namespace SoundCloudDesktop
 
             Thread acceptThread = new Thread(proxy.AcceptLoop);
             acceptThread.IsBackground = true;
+            acceptThread.Priority = ThreadPriority.AboveNormal;
             acceptThread.Name = "SoundCloudDesktop-BypassAccept";
             acceptThread.Start();
+
+            if (initial.DohEnabled && string.IsNullOrEmpty(initial.CustomProxy))
+            {
+                ThreadPool.QueueUserWorkItem(delegate(object state)
+                {
+                    for (int i = 0; i < PrewarmHosts.Length; i++)
+                    {
+                        if (proxy._stop) break;
+                        try
+                        {
+                            proxy.ResolveHost(PrewarmHosts[i], 443, true);
+                        }
+                        catch
+                        {
+                        }
+                    }
+                });
+            }
 
             return proxy;
         }
@@ -252,7 +295,7 @@ namespace SoundCloudDesktop
 
         public string GetWebView2BrowserArgs()
         {
-            return "--autoplay-policy=no-user-gesture-required --disable-quic --proxy-server=http://127.0.0.1:"
+            return "--disable-features=CalculateNativeWinOcclusion,IntensiveWakeUpThrottling,UseEcoQoSForBackgroundProcess --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --autoplay-policy=no-user-gesture-required --disable-quic --proxy-server=http://127.0.0.1:"
                 + _port.ToString(CultureInfo.InvariantCulture)
                 + " --proxy-bypass-list=\"localhost;127.0.0.1;[::1]\"";
         }
@@ -316,13 +359,20 @@ namespace SoundCloudDesktop
                 }
 
                 Socket accepted = client;
-                Thread connThread = new Thread(delegate()
+                ThreadPool.QueueUserWorkItem(delegate(object state)
                 {
-                    HandleClient(accepted);
+                    Thread cur = Thread.CurrentThread;
+                    ThreadPriority prev = cur.Priority;
+                    try
+                    {
+                        cur.Priority = ThreadPriority.AboveNormal;
+                        HandleClient(accepted);
+                    }
+                    finally
+                    {
+                        try { cur.Priority = prev; } catch { }
+                    }
                 });
-                connThread.IsBackground = true;
-                connThread.Name = "SoundCloudDesktop-BypassConn";
-                connThread.Start();
             }
         }
 
@@ -406,16 +456,24 @@ namespace SoundCloudDesktop
             string key = bare.ToLowerInvariant();
             if (dohEnabled)
             {
+                List<IPAddress> staleHit = null;
                 _dohCacheLock.EnterReadLock();
                 try
                 {
                     DohCacheEntry cached;
                     if (_dohCache.TryGetValue(key, out cached)
-                        && DateTime.UtcNow < cached.ExpiresAtUtc
                         && cached.Addresses != null
                         && cached.Addresses.Count > 0)
                     {
-                        return new List<IPAddress>(cached.Addresses);
+                        DateTime now = DateTime.UtcNow;
+                        if (now < cached.FreshUntilUtc)
+                        {
+                            return new List<IPAddress>(cached.Addresses);
+                        }
+                        if (now < cached.StaleUntilUtc)
+                        {
+                            staleHit = new List<IPAddress>(cached.Addresses);
+                        }
                     }
                 }
                 finally
@@ -423,45 +481,17 @@ namespace SoundCloudDesktop
                     _dohCacheLock.ExitReadLock();
                 }
 
+                if (staleHit != null)
+                {
+                    EnqueueDohRefresh(key);
+                    return staleHit;
+                }
+
                 int ttlSecs;
                 List<IPAddress> dohIps = QueryDoh(key, out ttlSecs);
                 if (dohIps != null && dohIps.Count > 0)
                 {
-                    int clampedTtl = Math.Max(30, Math.Min(300, ttlSecs));
-                    DateTime exp = DateTime.UtcNow.AddSeconds(clampedTtl);
-                    _dohCacheLock.EnterWriteLock();
-                    try
-                    {
-                        if (_dohCache.Count > 512)
-                        {
-                            DateTime now = DateTime.UtcNow;
-                            List<string> expiredKeys = new List<string>();
-                            foreach (KeyValuePair<string, DohCacheEntry> kv in _dohCache)
-                            {
-                                if (kv.Value.ExpiresAtUtc <= now)
-                                {
-                                    expiredKeys.Add(kv.Key);
-                                }
-                            }
-                            for (int i = 0; i < expiredKeys.Count; i++)
-                            {
-                                _dohCache.Remove(expiredKeys[i]);
-                            }
-                            if (_dohCache.Count > 512)
-                            {
-                                _dohCache.Clear();
-                            }
-                        }
-                        _dohCache[key] = new DohCacheEntry
-                        {
-                            Addresses = new List<IPAddress>(dohIps),
-                            ExpiresAtUtc = exp
-                        };
-                    }
-                    finally
-                    {
-                        _dohCacheLock.ExitWriteLock();
-                    }
+                    StoreDohEntry(key, dohIps, ttlSecs);
                     return dohIps;
                 }
             }
@@ -517,7 +547,8 @@ namespace SoundCloudDesktop
                         body = reader.ReadToEnd();
                     }
 
-                    Dictionary<string, object> root = _json.DeserializeObject(body) as Dictionary<string, object>;
+                    JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+                    Dictionary<string, object> root = json.DeserializeObject(body) as Dictionary<string, object>;
                     if (root == null || !root.ContainsKey("Answer")) continue;
 
                     object answerObj = root["Answer"];
@@ -1373,6 +1404,94 @@ namespace SoundCloudDesktop
             return true;
         }
 
+        private static string GetParentDomainKey(string hostLower)
+        {
+            if (string.IsNullOrEmpty(hostLower)) return null;
+            if (hostLower == "sndcdn.com" || hostLower.EndsWith(".sndcdn.com", StringComparison.Ordinal))
+                return "sndcdn.com";
+            if (hostLower == "soundcloud.com" || hostLower.EndsWith(".soundcloud.com", StringComparison.Ordinal))
+                return "soundcloud.com";
+            if (hostLower == "soundcloud.cloud" || hostLower.EndsWith(".soundcloud.cloud", StringComparison.Ordinal))
+                return "soundcloud.cloud";
+            return null;
+        }
+
+        private void StoreDohEntry(string key, List<IPAddress> dohIps, int ttlSecs)
+        {
+            int clampedFresh = Math.Max(DohFreshMinSecs, Math.Min(DohFreshMaxSecs, ttlSecs));
+            DateTime now = DateTime.UtcNow;
+            DateTime freshUntil = now.AddSeconds(clampedFresh);
+            DateTime staleUntil = now.AddSeconds(DohStaleSecs);
+
+            _dohCacheLock.EnterWriteLock();
+            try
+            {
+                if (_dohCache.Count > 512)
+                {
+                    List<string> expiredKeys = new List<string>();
+                    foreach (KeyValuePair<string, DohCacheEntry> kv in _dohCache)
+                    {
+                        if (kv.Value.StaleUntilUtc <= now)
+                        {
+                            expiredKeys.Add(kv.Key);
+                        }
+                    }
+                    for (int i = 0; i < expiredKeys.Count; i++)
+                    {
+                        _dohCache.Remove(expiredKeys[i]);
+                    }
+                    if (_dohCache.Count > 512)
+                    {
+                        _dohCache.Clear();
+                    }
+                }
+                _dohCache[key] = new DohCacheEntry
+                {
+                    Addresses = new List<IPAddress>(dohIps),
+                    FreshUntilUtc = freshUntil,
+                    StaleUntilUtc = staleUntil
+                };
+            }
+            finally
+            {
+                _dohCacheLock.ExitWriteLock();
+            }
+        }
+
+        private void EnqueueDohRefresh(string key)
+        {
+            lock (_dohInFlightLock)
+            {
+                if (!_dohInFlight.Add(key))
+                {
+                    return;
+                }
+            }
+
+            ThreadPool.QueueUserWorkItem(delegate(object state)
+            {
+                try
+                {
+                    int ttlSecs;
+                    List<IPAddress> dohIps = QueryDoh(key, out ttlSecs);
+                    if (dohIps != null && dohIps.Count > 0)
+                    {
+                        StoreDohEntry(key, dohIps, ttlSecs);
+                    }
+                }
+                catch
+                {
+                }
+                finally
+                {
+                    lock (_dohInFlightLock)
+                    {
+                        _dohInFlight.Remove(key);
+                    }
+                }
+            });
+        }
+
         private List<BypassStrategy> BuildStrategyOrder(BypassConfig cfg, string hostLower)
         {
             List<BypassStrategy> order = new List<BypassStrategy>(5);
@@ -1391,6 +1510,14 @@ namespace SoundCloudDesktop
                     if (_strategyCache.TryGetValue(hostLower, out cached))
                     {
                         PushUnique(order, cached);
+                    }
+                    else
+                    {
+                        string parent = GetParentDomainKey(hostLower);
+                        if (parent != null && _strategyCache.TryGetValue(parent, out cached))
+                        {
+                            PushUnique(order, cached);
+                        }
                     }
                 }
                 finally
@@ -1567,19 +1694,7 @@ namespace SoundCloudDesktop
                 BypassStrategy strategy = strategies[sIdx];
                 List<byte[]> chunks = FragmentClientHello(initialRecord, strategy);
 
-                int paceMs;
-                if (strategy == BypassStrategy.TlsRecordSplitSni || strategy == BypassStrategy.TcpSplitSni)
-                {
-                    paceMs = 2;
-                }
-                else if (strategy == BypassStrategy.TlsMultiFragment)
-                {
-                    paceMs = 1;
-                }
-                else
-                {
-                    paceMs = 0;
-                }
+                int paceMs = (strategy == BypassStrategy.Direct) ? 0 : 1;
 
                 bool hasFallback = (sIdx + 1 < totalStrats) && (strategy != BypassStrategy.Direct);
                 int ipLimit = hasFallback ? 1 : 2;
@@ -1626,6 +1741,11 @@ namespace SoundCloudDesktop
                                 if (_strategyCache.Count > 512)
                                 {
                                     _strategyCache.Clear();
+                                }
+                                string parent = GetParentDomainKey(hostLower);
+                                if (parent != null)
+                                {
+                                    _strategyCache[parent] = strategy;
                                 }
                                 _strategyCache[hostLower] = strategy;
                             }
@@ -1818,7 +1938,7 @@ namespace SoundCloudDesktop
 
         private static void CopyAndShutdown(Socket src, Socket dst)
         {
-            byte[] buf = new byte[32 * 1024];
+            byte[] buf = new byte[64 * 1024];
             try
             {
                 while (true)
@@ -1842,16 +1962,32 @@ namespace SoundCloudDesktop
 
         private static void Relay(Socket client, Socket upstream)
         {
-            Thread c2u = new Thread(delegate()
+            ManualResetEvent done = new ManualResetEvent(false);
+            ThreadPool.QueueUserWorkItem(delegate(object state)
             {
-                CopyAndShutdown(client, upstream);
+                Thread cur = Thread.CurrentThread;
+                ThreadPriority prev = cur.Priority;
+                try
+                {
+                    cur.Priority = ThreadPriority.AboveNormal;
+                    CopyAndShutdown(client, upstream);
+                }
+                finally
+                {
+                    try { cur.Priority = prev; } catch { }
+                    try { done.Set(); } catch { }
+                }
             });
-            c2u.IsBackground = true;
-            c2u.Name = "SoundCloudDesktop-BypassRelay";
-            c2u.Start();
 
             CopyAndShutdown(upstream, client);
-            try { c2u.Join(); } catch { }
+            try
+            {
+                done.WaitOne();
+                done.Close();
+            }
+            catch
+            {
+            }
 
             CloseQuiet(client);
             CloseQuiet(upstream);
