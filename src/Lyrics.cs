@@ -55,6 +55,12 @@ namespace SoundCloudDesktop
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
             using (var wc = new WebClient())
             {
+                if ((url ?? "").IndexOf("yandex", StringComparison.OrdinalIgnoreCase) < 0
+                    && BypassProxy.IsBypassEnabled
+                    && !string.IsNullOrEmpty(BypassProxy.ActiveProxyUrl))
+                {
+                    wc.Proxy = new WebProxy(BypassProxy.ActiveProxyUrl);
+                }
                 wc.Encoding = Encoding.UTF8;
                 wc.Headers[HttpRequestHeader.UserAgent] = "SoundCloudDesktop/1.0";
                 if (headers != null)

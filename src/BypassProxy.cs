@@ -1,0 +1,1877 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading;
+using System.Web.Script.Serialization;
+
+namespace SoundCloudDesktop
+{
+    internal enum BypassMode
+    {
+        Auto,
+        TlsRecordSplit,
+        TlsMultiFragment,
+        TcpSplit,
+        Off
+    }
+
+    internal enum BypassStrategy
+    {
+        TlsRecordSplitSni,
+        TlsMultiFragment,
+        TcpSplitSni,
+        Direct
+    }
+
+    internal sealed class BypassConfig
+    {
+        public bool Enabled { get; set; }
+        public BypassMode Mode { get; set; }
+        public bool DohEnabled { get; set; }
+        public string CustomProxy { get; set; }
+
+        public BypassConfig()
+        {
+            Enabled = true;
+            Mode = BypassMode.Auto;
+            DohEnabled = true;
+            CustomProxy = "";
+        }
+
+        public static BypassConfig FromSettings(AppSettings settings)
+        {
+            if (settings == null)
+            {
+                return new BypassConfig();
+            }
+
+            BypassConfig cfg = new BypassConfig();
+            cfg.Enabled = settings.DpiBypassEnabled;
+            cfg.Mode = ParseMode(settings.DpiBypassMode);
+            cfg.DohEnabled = settings.DohEnabled;
+            cfg.CustomProxy = (settings.CustomProxy ?? "").Trim();
+            return cfg;
+        }
+
+        public static BypassMode ParseMode(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                return BypassMode.Auto;
+            }
+            string norm = raw.Trim().ToLowerInvariant();
+            if (norm == "auto") return BypassMode.Auto;
+            if (norm == "tls_split" || norm == "tlssplit") return BypassMode.TlsRecordSplit;
+            if (norm == "tls_multi" || norm == "tlsmulti") return BypassMode.TlsMultiFragment;
+            if (norm == "tcp_split" || norm == "tcpsplit") return BypassMode.TcpSplit;
+            if (norm == "off" || norm == "direct") return BypassMode.Off;
+            return BypassMode.Auto;
+        }
+
+        public static string NormalizeMode(string raw)
+        {
+            return ModeToString(ParseMode(raw));
+        }
+
+        public static string ModeToString(BypassMode mode)
+        {
+            switch (mode)
+            {
+                case BypassMode.TlsRecordSplit: return "tls_split";
+                case BypassMode.TlsMultiFragment: return "tls_multi";
+                case BypassMode.TcpSplit: return "tcp_split";
+                case BypassMode.Off: return "off";
+                default: return "auto";
+            }
+        }
+
+        internal bool IsActiveForExternal()
+        {
+            return Enabled && (Mode != BypassMode.Off || DohEnabled || !string.IsNullOrEmpty(CustomProxy));
+        }
+
+        internal BypassConfig Clone()
+        {
+            BypassConfig copy = new BypassConfig();
+            copy.Enabled = Enabled;
+            copy.Mode = Mode;
+            copy.DohEnabled = DohEnabled;
+            copy.CustomProxy = (CustomProxy ?? "").Trim();
+            return copy;
+        }
+    }
+
+    internal sealed class BypassProxy : IDisposable
+    {
+        private const int MaxHeaderBytes = 16 * 1024;
+        private const int MaxTlsRecordPayload = 16 * 1024;
+        private const int ConnectTimeoutMs = 4000;
+        private const int ReadTimeoutMs = 4000;
+        private const int FallbackAttemptTimeoutMs = 2500;
+        private const int DohTimeoutMs = 3000;
+
+        private static readonly string[] DohEndpoints = new string[]
+        {
+            "https://1.1.1.1/dns-query",
+            "https://1.0.0.1/dns-query",
+            "https://8.8.8.8/resolve",
+            "https://8.8.4.4/resolve",
+            "https://cloudflare-dns.com/dns-query",
+            "https://dns.google/resolve"
+        };
+
+        private static volatile string _activeProxyUrl = "";
+        private static volatile bool _proxyRunning = false;
+        private static volatile bool _bypassEnabled = false;
+
+        public static string ActiveProxyUrl
+        {
+            get { return _proxyRunning ? _activeProxyUrl : null; }
+        }
+
+        public static bool IsBypassEnabled
+        {
+            get { return _proxyRunning && _bypassEnabled; }
+        }
+
+        private sealed class DohCacheEntry
+        {
+            public List<IPAddress> Addresses;
+            public DateTime ExpiresAtUtc;
+        }
+
+        internal sealed class ParsedProxyUrl
+        {
+            public bool IsSocks5;
+            public string Host;
+            public int Port;
+            public string Username;
+            public string Password;
+            public bool HasAuth;
+        }
+
+        private readonly int _port;
+        private readonly TcpListener _listener;
+        private readonly object _configLock = new object();
+        private readonly ReaderWriterLockSlim _dohCacheLock = new ReaderWriterLockSlim();
+        private readonly Dictionary<string, DohCacheEntry> _dohCache = new Dictionary<string, DohCacheEntry>(StringComparer.OrdinalIgnoreCase);
+        private readonly ReaderWriterLockSlim _strategyCacheLock = new ReaderWriterLockSlim();
+        private readonly Dictionary<string, BypassStrategy> _strategyCache = new Dictionary<string, BypassStrategy>(StringComparer.OrdinalIgnoreCase);
+        private readonly JavaScriptSerializer _json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+
+        private BypassConfig _config;
+        private int _dohServerIdx;
+        private volatile bool _stop;
+        private int _disposed;
+
+        private BypassProxy(TcpListener listener, int port, BypassConfig config)
+        {
+            _listener = listener;
+            _port = port;
+            _config = config.Clone();
+        }
+
+        public int Port
+        {
+            get { return _port; }
+        }
+
+        public string HttpProxyUrl
+        {
+            get { return "http://127.0.0.1:" + _port.ToString(CultureInfo.InvariantCulture); }
+        }
+
+        public static BypassProxy Start(BypassConfig config)
+        {
+            BypassConfig initial = (config != null) ? config.Clone() : new BypassConfig();
+
+            try
+            {
+                ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
+                if (ServicePointManager.DefaultConnectionLimit < 32)
+                {
+                    ServicePointManager.DefaultConnectionLimit = 32;
+                }
+            }
+            catch
+            {
+            }
+
+            TcpListener listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start(128);
+            int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+
+            BypassProxy proxy = new BypassProxy(listener, port, initial);
+            _activeProxyUrl = proxy.HttpProxyUrl;
+            _bypassEnabled = initial.IsActiveForExternal();
+            _proxyRunning = true;
+
+            Thread acceptThread = new Thread(proxy.AcceptLoop);
+            acceptThread.IsBackground = true;
+            acceptThread.Name = "SoundCloudDesktop-BypassAccept";
+            acceptThread.Start();
+
+            return proxy;
+        }
+
+        public void UpdateConfig(BypassConfig cfg)
+        {
+            if (cfg == null) return;
+            BypassConfig next = cfg.Clone();
+            bool modeChanged;
+
+            lock (_configLock)
+            {
+                modeChanged = (_config.Mode != next.Mode) || (_config.Enabled != next.Enabled);
+                _config = next;
+            }
+
+            if (modeChanged)
+            {
+                _strategyCacheLock.EnterWriteLock();
+                try
+                {
+                    _strategyCache.Clear();
+                }
+                finally
+                {
+                    _strategyCacheLock.ExitWriteLock();
+                }
+            }
+
+            if (!_stop)
+            {
+                _bypassEnabled = next.IsActiveForExternal();
+            }
+        }
+
+        public string GetWebView2BrowserArgs()
+        {
+            return "--autoplay-policy=no-user-gesture-required --disable-quic --proxy-server=http://127.0.0.1:"
+                + _port.ToString(CultureInfo.InvariantCulture)
+                + " --proxy-bypass-list=\"localhost;127.0.0.1;[::1]\"";
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            {
+                return;
+            }
+
+            _proxyRunning = false;
+            _bypassEnabled = false;
+            _stop = true;
+
+            try
+            {
+                _listener.Stop();
+            }
+            catch
+            {
+            }
+        }
+
+        private BypassConfig GetConfigSnapshot()
+        {
+            lock (_configLock)
+            {
+                return _config.Clone();
+            }
+        }
+
+        private void AcceptLoop()
+        {
+            while (!_stop)
+            {
+                Socket client = null;
+                try
+                {
+                    client = _listener.AcceptSocket();
+                }
+                catch (SocketException)
+                {
+                    if (_stop) break;
+                    continue;
+                }
+                catch (ObjectDisposedException)
+                {
+                    break;
+                }
+                catch
+                {
+                    if (_stop) break;
+                    continue;
+                }
+
+                if (_stop || client == null)
+                {
+                    CloseQuiet(client);
+                    break;
+                }
+
+                Socket accepted = client;
+                Thread connThread = new Thread(delegate()
+                {
+                    HandleClient(accepted);
+                });
+                connThread.IsBackground = true;
+                connThread.Name = "SoundCloudDesktop-BypassConn";
+                connThread.Start();
+            }
+        }
+
+        private static bool IsValidHostname(string host)
+        {
+            if (string.IsNullOrEmpty(host) || host.Length > 253)
+            {
+                return false;
+            }
+            for (int i = 0; i < host.Length; i++)
+            {
+                char c = host[i];
+                bool ok = (c >= 'A' && c <= 'Z')
+                    || (c >= 'a' && c <= 'z')
+                    || (c >= '0' && c <= '9')
+                    || c == '.'
+                    || c == '-';
+                if (!ok) return false;
+            }
+            return true;
+        }
+
+        private static string StripIpBrackets(string host)
+        {
+            if (string.IsNullOrEmpty(host)) return "";
+            string t = host.Trim();
+            if (t.Length >= 2 && t[0] == '[' && t[t.Length - 1] == ']')
+            {
+                return t.Substring(1, t.Length - 2);
+            }
+            return t;
+        }
+
+        private static bool TryParseIpLiteral(string bare, out IPAddress ip)
+        {
+            ip = null;
+            if (string.IsNullOrEmpty(bare)) return false;
+            UriHostNameType hostType = Uri.CheckHostName(bare);
+            if (hostType != UriHostNameType.IPv4 && hostType != UriHostNameType.IPv6)
+            {
+                return false;
+            }
+            return IPAddress.TryParse(bare, out ip);
+        }
+
+        private static bool IsLocalHost(string host)
+        {
+            string bare = StripIpBrackets(host);
+            if (string.Equals(bare, "localhost", StringComparison.OrdinalIgnoreCase)
+                || bare.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+            IPAddress ip;
+            if (TryParseIpLiteral(bare, out ip))
+            {
+                return IPAddress.IsLoopback(ip)
+                    || ip.Equals(IPAddress.Any)
+                    || ip.Equals(IPAddress.IPv6Any);
+            }
+            return false;
+        }
+
+        internal List<IPAddress> ResolveHost(string host, int port, bool dohEnabled)
+        {
+            string bare = StripIpBrackets(host);
+            IPAddress literalIp;
+            if (TryParseIpLiteral(bare, out literalIp))
+            {
+                return new List<IPAddress> { literalIp };
+            }
+            if (string.Equals(bare, "localhost", StringComparison.OrdinalIgnoreCase))
+            {
+                return new List<IPAddress> { IPAddress.Loopback };
+            }
+            if (!IsValidHostname(bare))
+            {
+                throw new ArgumentException("Invalid target hostname");
+            }
+
+            string key = bare.ToLowerInvariant();
+            if (dohEnabled)
+            {
+                _dohCacheLock.EnterReadLock();
+                try
+                {
+                    DohCacheEntry cached;
+                    if (_dohCache.TryGetValue(key, out cached)
+                        && DateTime.UtcNow < cached.ExpiresAtUtc
+                        && cached.Addresses != null
+                        && cached.Addresses.Count > 0)
+                    {
+                        return new List<IPAddress>(cached.Addresses);
+                    }
+                }
+                finally
+                {
+                    _dohCacheLock.ExitReadLock();
+                }
+
+                int ttlSecs;
+                List<IPAddress> dohIps = QueryDoh(key, out ttlSecs);
+                if (dohIps != null && dohIps.Count > 0)
+                {
+                    int clampedTtl = Math.Max(30, Math.Min(300, ttlSecs));
+                    DateTime exp = DateTime.UtcNow.AddSeconds(clampedTtl);
+                    _dohCacheLock.EnterWriteLock();
+                    try
+                    {
+                        if (_dohCache.Count > 512)
+                        {
+                            DateTime now = DateTime.UtcNow;
+                            List<string> expiredKeys = new List<string>();
+                            foreach (KeyValuePair<string, DohCacheEntry> kv in _dohCache)
+                            {
+                                if (kv.Value.ExpiresAtUtc <= now)
+                                {
+                                    expiredKeys.Add(kv.Key);
+                                }
+                            }
+                            for (int i = 0; i < expiredKeys.Count; i++)
+                            {
+                                _dohCache.Remove(expiredKeys[i]);
+                            }
+                            if (_dohCache.Count > 512)
+                            {
+                                _dohCache.Clear();
+                            }
+                        }
+                        _dohCache[key] = new DohCacheEntry
+                        {
+                            Addresses = new List<IPAddress>(dohIps),
+                            ExpiresAtUtc = exp
+                        };
+                    }
+                    finally
+                    {
+                        _dohCacheLock.ExitWriteLock();
+                    }
+                    return dohIps;
+                }
+            }
+
+            IPAddress[] sysAddrs = Dns.GetHostAddresses(bare);
+            List<IPAddress> v4 = new List<IPAddress>();
+            List<IPAddress> v6 = new List<IPAddress>();
+            for (int i = 0; i < sysAddrs.Length; i++)
+            {
+                IPAddress ip = sysAddrs[i];
+                if (ip.AddressFamily == AddressFamily.InterNetwork)
+                {
+                    if (!v4.Contains(ip)) v4.Add(ip);
+                }
+                else if (ip.AddressFamily == AddressFamily.InterNetworkV6)
+                {
+                    if (!v6.Contains(ip)) v6.Add(ip);
+                }
+            }
+            v4.AddRange(v6);
+            if (v4.Count == 0)
+            {
+                throw new SocketException((int)SocketError.HostNotFound);
+            }
+            return v4;
+        }
+
+        private List<IPAddress> QueryDoh(string hostLower, out int ttlSecs)
+        {
+            ttlSecs = 60;
+            int count = DohEndpoints.Length;
+            int start = Math.Abs(Interlocked.CompareExchange(ref _dohServerIdx, 0, 0)) % count;
+
+            for (int offset = 0; offset < count; offset++)
+            {
+                int idx = (start + offset) % count;
+                string url = DohEndpoints[idx] + "?name=" + Uri.EscapeDataString(hostLower) + "&type=A";
+                try
+                {
+                    HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+                    req.Method = "GET";
+                    req.Proxy = null;
+                    req.Timeout = DohTimeoutMs;
+                    req.ReadWriteTimeout = DohTimeoutMs;
+                    req.Accept = "application/dns-json";
+                    req.UserAgent = "SoundCloudDesktop/1.0";
+
+                    string body;
+                    using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                    using (Stream stream = resp.GetResponseStream())
+                    using (StreamReader reader = new StreamReader(stream, Encoding.UTF8))
+                    {
+                        body = reader.ReadToEnd();
+                    }
+
+                    Dictionary<string, object> root = _json.DeserializeObject(body) as Dictionary<string, object>;
+                    if (root == null || !root.ContainsKey("Answer")) continue;
+
+                    object answerObj = root["Answer"];
+                    object[] answers = answerObj as object[];
+                    if (answers == null)
+                    {
+                        ArrayList list = answerObj as ArrayList;
+                        if (list != null) answers = list.ToArray();
+                    }
+                    if (answers == null || answers.Length == 0) continue;
+
+                    List<IPAddress> ips = new List<IPAddress>();
+                    int? minTtl = null;
+                    for (int i = 0; i < answers.Length; i++)
+                    {
+                        Dictionary<string, object> ans = answers[i] as Dictionary<string, object>;
+                        if (ans == null) continue;
+
+                        object typeObj;
+                        if (!ans.TryGetValue("type", out typeObj) || typeObj == null) continue;
+                        int rrType;
+                        try { rrType = Convert.ToInt32(typeObj, CultureInfo.InvariantCulture); }
+                        catch { continue; }
+                        if (rrType != 1) continue;
+
+                        object dataObj;
+                        if (!ans.TryGetValue("data", out dataObj) || dataObj == null) continue;
+                        string dataStr = Convert.ToString(dataObj, CultureInfo.InvariantCulture);
+                        if (string.IsNullOrWhiteSpace(dataStr)) continue;
+
+                        IPAddress parsedIp;
+                        if (IPAddress.TryParse(dataStr.Trim(), out parsedIp)
+                            && parsedIp.AddressFamily == AddressFamily.InterNetwork)
+                        {
+                            if (!ips.Contains(parsedIp))
+                            {
+                                ips.Add(parsedIp);
+                            }
+
+                            object ttlObj;
+                            if (ans.TryGetValue("TTL", out ttlObj) && ttlObj != null)
+                            {
+                                try
+                                {
+                                    int t = Convert.ToInt32(ttlObj, CultureInfo.InvariantCulture);
+                                    if (!minTtl.HasValue || t < minTtl.Value)
+                                    {
+                                        minTtl = t;
+                                    }
+                                }
+                                catch
+                                {
+                                }
+                            }
+                        }
+                    }
+
+                    if (ips.Count > 0)
+                    {
+                        Interlocked.Exchange(ref _dohServerIdx, idx);
+                        ttlSecs = minTtl.HasValue ? minTtl.Value : 60;
+                        return ips;
+                    }
+                }
+                catch
+                {
+                    // Try next DoH endpoint
+                }
+            }
+
+            return null;
+        }
+
+        internal static bool FindTlsSni(byte[] payload, out int sniStart, out int sniEnd)
+        {
+            sniStart = 0;
+            sniEnd = 0;
+            if (payload == null || payload.Length < 4 || payload[0] != 0x01)
+            {
+                return false;
+            }
+
+            int hsLen = (payload[1] << 16) | (payload[2] << 8) | payload[3];
+            int end = Math.Min(payload.Length, 4 + hsLen);
+
+            // ClientHello: legacy_version (2) + random (32)
+            int pos = 4 + 34;
+            if (pos >= end)
+            {
+                return false;
+            }
+
+            // legacy_session_id
+            int sidLen = payload[pos];
+            pos += 1 + sidLen;
+            if (pos + 2 > end)
+            {
+                return false;
+            }
+
+            // cipher_suites
+            int csLen = (payload[pos] << 8) | payload[pos + 1];
+            pos += 2 + csLen;
+            if (pos >= end)
+            {
+                return false;
+            }
+
+            // compression_methods
+            int compLen = payload[pos];
+            pos += 1 + compLen;
+            if (pos + 2 > end)
+            {
+                return false;
+            }
+
+            // extensions
+            int extTotalLen = (payload[pos] << 8) | payload[pos + 1];
+            pos += 2;
+            int extEnd = Math.Min(end, pos + extTotalLen);
+
+            while (pos + 4 <= extEnd)
+            {
+                int extType = (payload[pos] << 8) | payload[pos + 1];
+                int extLen = (payload[pos + 2] << 8) | payload[pos + 3];
+                pos += 4;
+                int thisExtEnd = pos + extLen;
+                if (thisExtEnd > extEnd)
+                {
+                    return false;
+                }
+
+                if (extType == 0x0000)
+                {
+                    if (pos + 2 > thisExtEnd)
+                    {
+                        return false;
+                    }
+                    int listLen = (payload[pos] << 8) | payload[pos + 1];
+                    int sPos = pos + 2;
+                    int listEnd = Math.Min(thisExtEnd, sPos + listLen);
+                    while (sPos + 3 <= listEnd)
+                    {
+                        byte nameType = payload[sPos];
+                        int nameLen = (payload[sPos + 1] << 8) | payload[sPos + 2];
+                        sPos += 3;
+                        int nameEnd = sPos + nameLen;
+                        if (nameEnd > listEnd)
+                        {
+                            return false;
+                        }
+                        if (nameType == 0x00 && nameLen > 0)
+                        {
+                            sniStart = sPos;
+                            sniEnd = nameEnd;
+                            return true;
+                        }
+                        sPos = nameEnd;
+                    }
+                    return false;
+                }
+
+                pos = thisExtEnd;
+            }
+
+            return false;
+        }
+
+        internal static List<byte[]> BuildTlsRecords(byte verHi, byte verLo, byte[] payload, int[] splitPoints)
+        {
+            List<byte[]> result = new List<byte[]>();
+            if (payload == null || payload.Length == 0)
+            {
+                result.Add(new byte[] { 0x16, verHi, verLo, 0, 0 });
+                return result;
+            }
+
+            List<int> pts = NormalizeSplitPoints(splitPoints, payload.Length);
+            pts.Add(payload.Length);
+
+            int prev = 0;
+            for (int i = 0; i < pts.Count; i++)
+            {
+                int pt = pts[i];
+                int cursor = prev;
+                while (cursor < pt)
+                {
+                    int chunkEnd = Math.Min(cursor + MaxTlsRecordPayload, pt);
+                    int chunkLen = chunkEnd - cursor;
+                    byte[] rec = new byte[5 + chunkLen];
+                    rec[0] = 0x16;
+                    rec[1] = verHi;
+                    rec[2] = verLo;
+                    rec[3] = (byte)((chunkLen >> 8) & 0xFF);
+                    rec[4] = (byte)(chunkLen & 0xFF);
+                    Buffer.BlockCopy(payload, cursor, rec, 5, chunkLen);
+                    result.Add(rec);
+                    cursor = chunkEnd;
+                }
+                prev = pt;
+            }
+
+            return result;
+        }
+
+        private static List<byte[]> SliceRawChunks(byte[] data, int offset, int length, int[] splitPoints)
+        {
+            List<byte[]> result = new List<byte[]>();
+            if (data == null || length <= 0)
+            {
+                return result;
+            }
+
+            List<int> pts = NormalizeSplitPoints(splitPoints, length);
+            pts.Add(length);
+
+            int prev = 0;
+            for (int i = 0; i < pts.Count; i++)
+            {
+                int pt = pts[i];
+                int chunkLen = pt - prev;
+                byte[] chunk = new byte[chunkLen];
+                Buffer.BlockCopy(data, offset + prev, chunk, 0, chunkLen);
+                result.Add(chunk);
+                prev = pt;
+            }
+            return result;
+        }
+
+        private static List<int> NormalizeSplitPoints(int[] splitPoints, int totalLen)
+        {
+            List<int> pts = new List<int>();
+            if (splitPoints != null)
+            {
+                for (int i = 0; i < splitPoints.Length; i++)
+                {
+                    int p = splitPoints[i];
+                    if (p > 0 && p < totalLen)
+                    {
+                        pts.Add(p);
+                    }
+                }
+            }
+            pts.Sort();
+            List<int> dedup = new List<int>(pts.Count);
+            for (int i = 0; i < pts.Count; i++)
+            {
+                if (i == 0 || pts[i] != pts[i - 1])
+                {
+                    dedup.Add(pts[i]);
+                }
+            }
+            return dedup;
+        }
+
+        internal static List<byte[]> FragmentClientHello(byte[] record, BypassStrategy strategy)
+        {
+            if (strategy == BypassStrategy.Direct
+                || record == null
+                || record.Length < 6
+                || record[0] != 0x16
+                || record[1] != 0x03)
+            {
+                byte[] copy = new byte[record != null ? record.Length : 0];
+                if (copy.Length > 0) Buffer.BlockCopy(record, 0, copy, 0, copy.Length);
+                return new List<byte[]> { copy };
+            }
+
+            int recLen = (record[3] << 8) | record[4];
+            if (record.Length < 5 + recLen || record[5] != 0x01)
+            {
+                byte[] copy = new byte[record.Length];
+                Buffer.BlockCopy(record, 0, copy, 0, copy.Length);
+                return new List<byte[]> { copy };
+            }
+
+            byte verHi = record[1];
+            byte verLo = record[2];
+            byte[] payload = new byte[recLen];
+            Buffer.BlockCopy(record, 5, payload, 0, recLen);
+
+            int trailingLen = record.Length - (5 + recLen);
+            int sniStart;
+            int sniEnd;
+            bool hasSni = FindTlsSni(payload, out sniStart, out sniEnd);
+
+            List<byte[]> chunks;
+            if (strategy == BypassStrategy.TlsRecordSplitSni)
+            {
+                if (hasSni)
+                {
+                    int mid = Math.Min(sniEnd, sniStart + Math.Max(2, (sniEnd - sniStart) / 2));
+                    chunks = BuildTlsRecords(verHi, verLo, payload, new int[] { Math.Min(sniStart + 1, sniEnd), mid });
+                }
+                else
+                {
+                    chunks = BuildTlsRecords(verHi, verLo, payload, new int[] { payload.Length / 2 });
+                }
+            }
+            else if (strategy == BypassStrategy.TlsMultiFragment)
+            {
+                if (hasSni)
+                {
+                    int step = Math.Max(3, (sniEnd - sniStart) / 4);
+                    List<int> pts = new List<int>(6);
+                    for (int p = sniStart; p < sniEnd; p += step)
+                    {
+                        pts.Add(p);
+                    }
+                    pts.Add(sniEnd);
+                    chunks = BuildTlsRecords(verHi, verLo, payload, pts.ToArray());
+                }
+                else
+                {
+                    chunks = BuildTlsRecords(verHi, verLo, payload, new int[] { payload.Length / 2 });
+                }
+            }
+            else if (strategy == BypassStrategy.TcpSplitSni)
+            {
+                int recTotal = 5 + recLen;
+                if (hasSni)
+                {
+                    int mid = Math.Min(sniEnd, sniStart + Math.Max(2, (sniEnd - sniStart) / 2));
+                    chunks = SliceRawChunks(record, 0, recTotal, new int[] { 5 + Math.Min(sniStart + 1, sniEnd), 5 + mid });
+                }
+                else
+                {
+                    chunks = SliceRawChunks(record, 0, recTotal, new int[] { recTotal / 2 });
+                }
+            }
+            else
+            {
+                byte[] recSlice = new byte[5 + recLen];
+                Buffer.BlockCopy(record, 0, recSlice, 0, 5 + recLen);
+                chunks = new List<byte[]> { recSlice };
+            }
+
+            if (trailingLen > 0)
+            {
+                byte[] trailing = new byte[trailingLen];
+                Buffer.BlockCopy(record, 5 + recLen, trailing, 0, trailingLen);
+                chunks.Add(trailing);
+            }
+
+            return chunks;
+        }
+
+        private static bool TryParseHostPort(string authority, int defaultPort, out string host, out int port)
+        {
+            host = "";
+            port = 0;
+            if (string.IsNullOrWhiteSpace(authority)) return false;
+            string trimmed = authority.Trim();
+
+            if (trimmed.StartsWith("[", StringComparison.Ordinal))
+            {
+                int endBracket = trimmed.IndexOf(']');
+                if (endBracket <= 1) return false;
+                host = trimmed.Substring(1, endBracket - 1);
+                string after = trimmed.Substring(endBracket + 1);
+                if (after.Length == 0)
+                {
+                    port = defaultPort;
+                }
+                else if (after.StartsWith(":", StringComparison.Ordinal))
+                {
+                    int parsed;
+                    if (!int.TryParse(after.Substring(1), NumberStyles.None, CultureInfo.InvariantCulture, out parsed)
+                        || parsed <= 0 || parsed > 65535)
+                    {
+                        return false;
+                    }
+                    port = parsed;
+                }
+                else
+                {
+                    return false;
+                }
+                return !string.IsNullOrEmpty(host) && port > 0;
+            }
+
+            int colon = trimmed.LastIndexOf(':');
+            if (colon > 0 && trimmed.IndexOf(':') == colon)
+            {
+                string h = trimmed.Substring(0, colon);
+                string pStr = trimmed.Substring(colon + 1);
+                int parsed;
+                if (!int.TryParse(pStr, NumberStyles.None, CultureInfo.InvariantCulture, out parsed)
+                    || parsed <= 0 || parsed > 65535 || string.IsNullOrEmpty(h))
+                {
+                    return false;
+                }
+                host = h;
+                port = parsed;
+                return true;
+            }
+
+            host = trimmed;
+            port = defaultPort;
+            return port > 0;
+        }
+
+        internal static bool TryParseCustomProxyUrl(string raw, out ParsedProxyUrl parsed, out string error)
+        {
+            parsed = null;
+            error = null;
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                error = "Proxy URL is empty";
+                return false;
+            }
+
+            string trimmed = raw.Trim();
+            string lower = trimmed.ToLowerInvariant();
+            bool isSocks5;
+            int defaultPort;
+            string rest;
+
+            if (lower.StartsWith("http://", StringComparison.Ordinal))
+            {
+                isSocks5 = false;
+                defaultPort = 8080;
+                rest = trimmed.Substring(7);
+            }
+            else if (lower.StartsWith("socks5://", StringComparison.Ordinal))
+            {
+                isSocks5 = true;
+                defaultPort = 1080;
+                rest = trimmed.Substring(9);
+            }
+            else if (lower.StartsWith("socks5h://", StringComparison.Ordinal))
+            {
+                isSocks5 = true;
+                defaultPort = 1080;
+                rest = trimmed.Substring(10);
+            }
+            else
+            {
+                error = "Unsupported proxy scheme (expected http:// or socks5://)";
+                return false;
+            }
+
+            int slashIdx = rest.IndexOf('/');
+            string authorityPart = (slashIdx >= 0) ? rest.Substring(0, slashIdx) : rest;
+
+            bool hasAuth = false;
+            string user = "";
+            string pass = "";
+            string hostPort = authorityPart;
+
+            int atIdx = authorityPart.LastIndexOf('@');
+            if (atIdx >= 0)
+            {
+                string creds = authorityPart.Substring(0, atIdx);
+                hostPort = authorityPart.Substring(atIdx + 1);
+                int colonIdx = creds.IndexOf(':');
+                if (colonIdx >= 0)
+                {
+                    user = creds.Substring(0, colonIdx);
+                    pass = creds.Substring(colonIdx + 1);
+                }
+                else
+                {
+                    user = creds;
+                    pass = "";
+                }
+                hasAuth = true;
+            }
+
+            string host;
+            int port;
+            if (!TryParseHostPort(hostPort, defaultPort, out host, out port))
+            {
+                error = "Invalid proxy host:port";
+                return false;
+            }
+
+            parsed = new ParsedProxyUrl
+            {
+                IsSocks5 = isSocks5,
+                Host = host,
+                Port = port,
+                Username = user,
+                Password = pass,
+                HasAuth = hasAuth
+            };
+            return true;
+        }
+
+        private static Socket ConnectTcpWithTimeout(string host, int port, int timeoutMs)
+        {
+            string bare = StripIpBrackets(host);
+            IPAddress literal;
+            IPAddress[] addrs;
+            if (TryParseIpLiteral(bare, out literal))
+            {
+                addrs = new IPAddress[] { literal };
+            }
+            else
+            {
+                addrs = Dns.GetHostAddresses(bare);
+            }
+
+            Exception lastErr = null;
+            for (int i = 0; i < addrs.Length; i++)
+            {
+                try
+                {
+                    return ConnectIpWithTimeout(addrs[i], port, timeoutMs);
+                }
+                catch (Exception ex)
+                {
+                    lastErr = ex;
+                }
+            }
+            if (lastErr != null) throw lastErr;
+            throw new SocketException((int)SocketError.HostNotFound);
+        }
+
+        private static Socket ConnectIpWithTimeout(IPAddress ip, int port, int timeoutMs)
+        {
+            Socket sock = new Socket(ip.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+            try
+            {
+                IAsyncResult ar = sock.BeginConnect(ip, port, null, null);
+                bool signaled = ar.AsyncWaitHandle.WaitOne(timeoutMs, false);
+                if (!signaled)
+                {
+                    try { sock.Close(); } catch { }
+                    try { ar.AsyncWaitHandle.Close(); } catch { }
+                    throw new SocketException((int)SocketError.TimedOut);
+                }
+                sock.EndConnect(ar);
+                sock.NoDelay = true;
+                return sock;
+            }
+            catch
+            {
+                CloseQuiet(sock);
+                throw;
+            }
+        }
+
+        private static void SendAll(Socket sock, byte[] data, int offset, int count)
+        {
+            int sent = 0;
+            while (sent < count)
+            {
+                int n = sock.Send(data, offset + sent, count - sent, SocketFlags.None);
+                if (n <= 0)
+                {
+                    throw new IOException("Socket send failed");
+                }
+                sent += n;
+            }
+        }
+
+        private static void SendAll(Socket sock, byte[] data)
+        {
+            if (data == null || data.Length == 0) return;
+            SendAll(sock, data, 0, data.Length);
+        }
+
+        private static void ReadExact(Socket sock, byte[] buf, int offset, int count)
+        {
+            int read = 0;
+            while (read < count)
+            {
+                int n = sock.Receive(buf, offset + read, count - read, SocketFlags.None);
+                if (n <= 0)
+                {
+                    throw new EndOfStreamException("Unexpected EOF");
+                }
+                read += n;
+            }
+        }
+
+        private static Socket ConnectViaCustomProxy(string proxyUrl, string targetHost, int targetPort)
+        {
+            ParsedProxyUrl parsed;
+            string err;
+            if (!TryParseCustomProxyUrl(proxyUrl, out parsed, out err))
+            {
+                throw new ArgumentException(err);
+            }
+
+            Socket sock = ConnectTcpWithTimeout(parsed.Host, parsed.Port, ConnectTimeoutMs);
+            try
+            {
+                sock.NoDelay = true;
+                sock.ReceiveTimeout = ReadTimeoutMs;
+                sock.SendTimeout = ConnectTimeoutMs;
+
+                if (parsed.IsSocks5)
+                {
+                    if (parsed.HasAuth)
+                    {
+                        SendAll(sock, new byte[] { 0x05, 0x02, 0x00, 0x02 });
+                    }
+                    else
+                    {
+                        SendAll(sock, new byte[] { 0x05, 0x01, 0x00 });
+                    }
+
+                    byte[] choice = new byte[2];
+                    ReadExact(sock, choice, 0, 2);
+                    if (choice[0] != 0x05)
+                    {
+                        throw new IOException("Invalid SOCKS5 greeting");
+                    }
+
+                    if (choice[1] == 0x02)
+                    {
+                        if (!parsed.HasAuth)
+                        {
+                            throw new UnauthorizedAccessException("SOCKS5 auth required");
+                        }
+                        byte[] ub = Encoding.UTF8.GetBytes(parsed.Username ?? "");
+                        byte[] pb = Encoding.UTF8.GetBytes(parsed.Password ?? "");
+                        if (ub.Length > 255 || pb.Length > 255)
+                        {
+                            throw new ArgumentException("SOCKS5 credentials too long");
+                        }
+                        byte[] authReq = new byte[3 + ub.Length + pb.Length];
+                        authReq[0] = 0x01;
+                        authReq[1] = (byte)ub.Length;
+                        Buffer.BlockCopy(ub, 0, authReq, 2, ub.Length);
+                        authReq[2 + ub.Length] = (byte)pb.Length;
+                        Buffer.BlockCopy(pb, 0, authReq, 3 + ub.Length, pb.Length);
+                        SendAll(sock, authReq);
+
+                        byte[] authResp = new byte[2];
+                        ReadExact(sock, authResp, 0, 2);
+                        if (authResp[1] != 0x00)
+                        {
+                            throw new UnauthorizedAccessException("SOCKS5 auth rejected");
+                        }
+                    }
+                    else if (choice[1] != 0x00)
+                    {
+                        throw new UnauthorizedAccessException("SOCKS5 auth method unsupported");
+                    }
+
+                    // CONNECT with ATYP=0x03 (remote DNS)
+                    byte[] hb = Encoding.UTF8.GetBytes(targetHost);
+                    if (hb.Length == 0 || hb.Length > 255)
+                    {
+                        throw new ArgumentException("Invalid target host length");
+                    }
+                    byte[] req = new byte[7 + hb.Length];
+                    req[0] = 0x05;
+                    req[1] = 0x01;
+                    req[2] = 0x00;
+                    req[3] = 0x03;
+                    req[4] = (byte)hb.Length;
+                    Buffer.BlockCopy(hb, 0, req, 5, hb.Length);
+                    req[5 + hb.Length] = (byte)((targetPort >> 8) & 0xFF);
+                    req[6 + hb.Length] = (byte)(targetPort & 0xFF);
+                    SendAll(sock, req);
+
+                    byte[] hdr = new byte[4];
+                    ReadExact(sock, hdr, 0, 4);
+                    if (hdr[0] != 0x05 || hdr[1] != 0x00)
+                    {
+                        throw new IOException("SOCKS5 connect failed with code " + hdr[1].ToString(CultureInfo.InvariantCulture));
+                    }
+
+                    if (hdr[3] == 0x01)
+                    {
+                        byte[] skip = new byte[6];
+                        ReadExact(sock, skip, 0, 6);
+                    }
+                    else if (hdr[3] == 0x03)
+                    {
+                        byte[] lenBuf = new byte[1];
+                        ReadExact(sock, lenBuf, 0, 1);
+                        byte[] skip = new byte[lenBuf[0] + 2];
+                        ReadExact(sock, skip, 0, skip.Length);
+                    }
+                    else if (hdr[3] == 0x04)
+                    {
+                        byte[] skip = new byte[18];
+                        ReadExact(sock, skip, 0, 18);
+                    }
+                    else
+                    {
+                        throw new IOException("Invalid SOCKS5 ATYP");
+                    }
+                }
+                else
+                {
+                    string authority = (targetHost.IndexOf(':') >= 0)
+                        ? ("[" + targetHost + "]:" + targetPort.ToString(CultureInfo.InvariantCulture))
+                        : (targetHost + ":" + targetPort.ToString(CultureInfo.InvariantCulture));
+
+                    StringBuilder sb = new StringBuilder();
+                    sb.Append("CONNECT ").Append(authority).Append(" HTTP/1.1\r\n");
+                    sb.Append("Host: ").Append(authority).Append("\r\n");
+                    sb.Append("Proxy-Connection: Keep-Alive\r\n");
+                    if (parsed.HasAuth)
+                    {
+                        string rawCreds = (parsed.Username ?? "") + ":" + (parsed.Password ?? "");
+                        string token = Convert.ToBase64String(Encoding.UTF8.GetBytes(rawCreds));
+                        sb.Append("Proxy-Authorization: Basic ").Append(token).Append("\r\n");
+                    }
+                    sb.Append("\r\n");
+                    SendAll(sock, Encoding.ASCII.GetBytes(sb.ToString()));
+
+                    byte[] hdrBytes;
+                    byte[] ignoredLeftover;
+                    if (!ReadHttpHeader(sock, out hdrBytes, out ignoredLeftover))
+                    {
+                        throw new IOException("Upstream HTTP proxy closed during CONNECT");
+                    }
+
+                    string hdrText = Encoding.ASCII.GetString(hdrBytes);
+                    int lineEnd = hdrText.IndexOf('\n');
+                    string statusLine = (lineEnd >= 0 ? hdrText.Substring(0, lineEnd) : hdrText).TrimEnd('\r');
+                    string[] statusParts = statusLine.Split(new char[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                    int code;
+                    bool ok = statusParts.Length >= 2
+                        && int.TryParse(statusParts[1], NumberStyles.None, CultureInfo.InvariantCulture, out code)
+                        && code >= 200 && code < 300;
+                    if (!ok)
+                    {
+                        throw new IOException("Upstream HTTP proxy rejected CONNECT");
+                    }
+                }
+
+                sock.ReceiveTimeout = 0;
+                sock.SendTimeout = 0;
+                return sock;
+            }
+            catch
+            {
+                CloseQuiet(sock);
+                throw;
+            }
+        }
+
+        private static int FindHeaderEnd(List<byte> buf)
+        {
+            for (int i = 0; i <= buf.Count - 4; i++)
+            {
+                if (buf[i] == 0x0D && buf[i + 1] == 0x0A && buf[i + 2] == 0x0D && buf[i + 3] == 0x0A)
+                {
+                    return i + 4;
+                }
+            }
+            return -1;
+        }
+
+        private static bool ReadHttpHeader(Socket sock, out byte[] headerBytes, out byte[] leftover)
+        {
+            headerBytes = null;
+            leftover = null;
+            List<byte> buf = new List<byte>(1024);
+            byte[] tmp = new byte[2048];
+
+            while (true)
+            {
+                int end = FindHeaderEnd(buf);
+                if (end >= 0)
+                {
+                    headerBytes = buf.GetRange(0, end).ToArray();
+                    leftover = (buf.Count > end) ? buf.GetRange(end, buf.Count - end).ToArray() : new byte[0];
+                    return true;
+                }
+                if (buf.Count >= MaxHeaderBytes)
+                {
+                    return false;
+                }
+
+                int maxRead = Math.Min(MaxHeaderBytes - buf.Count, tmp.Length);
+                int n = sock.Receive(tmp, 0, maxRead, SocketFlags.None);
+                if (n <= 0)
+                {
+                    return false;
+                }
+                for (int i = 0; i < n; i++)
+                {
+                    buf.Add(tmp[i]);
+                }
+            }
+        }
+
+        private static bool ReadInitialPayload(Socket client, byte[] leftover, out byte[] initialRecord, out byte[] extraTrailing)
+        {
+            initialRecord = null;
+            extraTrailing = new byte[0];
+
+            List<byte> buf = new List<byte>(leftover != null ? leftover.Length : 512);
+            if (leftover != null && leftover.Length > 0)
+            {
+                buf.AddRange(leftover);
+            }
+
+            byte[] tmp = new byte[4096];
+            while (buf.Count < 5)
+            {
+                int n;
+                try
+                {
+                    n = client.Receive(tmp, 0, tmp.Length, SocketFlags.None);
+                }
+                catch
+                {
+                    if (buf.Count == 0) return false;
+                    break;
+                }
+                if (n <= 0) break;
+                for (int i = 0; i < n; i++)
+                {
+                    buf.Add(tmp[i]);
+                }
+            }
+
+            if (buf.Count == 0)
+            {
+                return false;
+            }
+
+            if (buf.Count >= 5 && buf[0] == 0x16 && buf[1] == 0x03)
+            {
+                int recLen = (buf[3] << 8) | buf[4];
+                if (recLen <= MaxTlsRecordPayload)
+                {
+                    int total = 5 + recLen;
+                    while (buf.Count < total)
+                    {
+                        int need = Math.Min(total - buf.Count, tmp.Length);
+                        int n = client.Receive(tmp, 0, need, SocketFlags.None);
+                        if (n <= 0)
+                        {
+                            return false;
+                        }
+                        for (int i = 0; i < n; i++)
+                        {
+                            buf.Add(tmp[i]);
+                        }
+                    }
+
+                    initialRecord = buf.GetRange(0, total).ToArray();
+                    if (buf.Count > total)
+                    {
+                        extraTrailing = buf.GetRange(total, buf.Count - total).ToArray();
+                    }
+                    return true;
+                }
+            }
+
+            initialRecord = buf.ToArray();
+            return true;
+        }
+
+        private List<BypassStrategy> BuildStrategyOrder(BypassConfig cfg, string hostLower)
+        {
+            List<BypassStrategy> order = new List<BypassStrategy>(5);
+            if (!cfg.Enabled || cfg.Mode == BypassMode.Off || IsLocalHost(hostLower))
+            {
+                order.Add(BypassStrategy.Direct);
+                return order;
+            }
+
+            if (cfg.Mode == BypassMode.Auto)
+            {
+                _strategyCacheLock.EnterReadLock();
+                try
+                {
+                    BypassStrategy cached;
+                    if (_strategyCache.TryGetValue(hostLower, out cached))
+                    {
+                        PushUnique(order, cached);
+                    }
+                }
+                finally
+                {
+                    _strategyCacheLock.ExitReadLock();
+                }
+
+                PushUnique(order, BypassStrategy.TlsRecordSplitSni);
+                PushUnique(order, BypassStrategy.TlsMultiFragment);
+                PushUnique(order, BypassStrategy.TcpSplitSni);
+                PushUnique(order, BypassStrategy.Direct);
+            }
+            else if (cfg.Mode == BypassMode.TlsRecordSplit)
+            {
+                PushUnique(order, BypassStrategy.TlsRecordSplitSni);
+                PushUnique(order, BypassStrategy.Direct);
+            }
+            else if (cfg.Mode == BypassMode.TlsMultiFragment)
+            {
+                PushUnique(order, BypassStrategy.TlsMultiFragment);
+                PushUnique(order, BypassStrategy.Direct);
+            }
+            else if (cfg.Mode == BypassMode.TcpSplit)
+            {
+                PushUnique(order, BypassStrategy.TcpSplitSni);
+                PushUnique(order, BypassStrategy.Direct);
+            }
+            else
+            {
+                PushUnique(order, BypassStrategy.Direct);
+            }
+
+            return order;
+        }
+
+        private static void PushUnique(List<BypassStrategy> list, BypassStrategy strategy)
+        {
+            if (!list.Contains(strategy))
+            {
+                list.Add(strategy);
+            }
+        }
+
+        private void HandleClient(Socket client)
+        {
+            bool handedOff = false;
+            try
+            {
+                client.NoDelay = true;
+                client.ReceiveTimeout = 10000;
+
+                byte[] hdrBytes;
+                byte[] leftover;
+                if (!ReadHttpHeader(client, out hdrBytes, out leftover))
+                {
+                    return;
+                }
+
+                string hdrStr = Encoding.UTF8.GetString(hdrBytes);
+                int nl = hdrStr.IndexOf('\n');
+                string firstLine = (nl >= 0 ? hdrStr.Substring(0, nl) : hdrStr).TrimEnd('\r');
+                string[] parts = firstLine.Split(new char[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length < 3)
+                {
+                    TrySendAscii(client, "HTTP/1.1 400 Bad Request\r\n\r\n");
+                    return;
+                }
+
+                string method = parts[0];
+                string target = parts[1];
+                string version = parts[2];
+
+                if (string.Equals(method, "CONNECT", StringComparison.OrdinalIgnoreCase))
+                {
+                    string host;
+                    int port;
+                    if (!TryParseHostPort(target, 443, out host, out port))
+                    {
+                        TrySendAscii(client, "HTTP/1.1 400 Bad Request\r\n\r\n");
+                        return;
+                    }
+                    handedOff = HandleConnect(client, host, port, leftover);
+                }
+                else
+                {
+                    handedOff = HandlePlainHttp(client, method, target, version, hdrStr, leftover);
+                }
+            }
+            catch
+            {
+            }
+            finally
+            {
+                if (!handedOff)
+                {
+                    CloseQuiet(client);
+                }
+            }
+        }
+
+        private bool HandleConnect(Socket client, string host, int port, byte[] leftover)
+        {
+            BypassConfig cfg = GetConfigSnapshot();
+
+            if (!string.IsNullOrEmpty(cfg.CustomProxy))
+            {
+                Socket customUpstream = null;
+                try
+                {
+                    customUpstream = ConnectViaCustomProxy(cfg.CustomProxy, host, port);
+                    SendAll(client, Encoding.ASCII.GetBytes("HTTP/1.1 200 Connection Established\r\n\r\n"));
+                    client.ReceiveTimeout = 0;
+                    client.SendTimeout = 0;
+                    if (leftover != null && leftover.Length > 0)
+                    {
+                        SendAll(customUpstream, leftover);
+                    }
+                    Relay(client, customUpstream);
+                    return true;
+                }
+                catch
+                {
+                    CloseQuiet(customUpstream);
+                    TrySendAscii(client, "HTTP/1.1 502 Bad Gateway\r\n\r\n");
+                    return false;
+                }
+            }
+
+            try
+            {
+                SendAll(client, Encoding.ASCII.GetBytes("HTTP/1.1 200 Connection Established\r\n\r\n"));
+            }
+            catch
+            {
+                return false;
+            }
+
+            client.ReceiveTimeout = 5000;
+            byte[] initialRecord;
+            byte[] extraTrailing;
+            try
+            {
+                if (!ReadInitialPayload(client, leftover, out initialRecord, out extraTrailing))
+                {
+                    return false;
+                }
+            }
+            catch
+            {
+                return false;
+            }
+
+            List<IPAddress> ips;
+            try
+            {
+                ips = ResolveHost(host, port, cfg.DohEnabled);
+            }
+            catch
+            {
+                return false;
+            }
+            if (ips == null || ips.Count == 0)
+            {
+                return false;
+            }
+
+            string hostLower = StripIpBrackets(host).ToLowerInvariant();
+            List<BypassStrategy> strategies = BuildStrategyOrder(cfg, hostLower);
+            int totalStrats = strategies.Count;
+            byte[] serverBuf = new byte[4096];
+
+            for (int sIdx = 0; sIdx < totalStrats; sIdx++)
+            {
+                BypassStrategy strategy = strategies[sIdx];
+                List<byte[]> chunks = FragmentClientHello(initialRecord, strategy);
+
+                int paceMs;
+                if (strategy == BypassStrategy.TlsRecordSplitSni || strategy == BypassStrategy.TcpSplitSni)
+                {
+                    paceMs = 2;
+                }
+                else if (strategy == BypassStrategy.TlsMultiFragment)
+                {
+                    paceMs = 1;
+                }
+                else
+                {
+                    paceMs = 0;
+                }
+
+                bool hasFallback = (sIdx + 1 < totalStrats) && (strategy != BypassStrategy.Direct);
+                int ipLimit = hasFallback ? 1 : 2;
+                int attemptTimeoutMs = hasFallback ? FallbackAttemptTimeoutMs : ReadTimeoutMs;
+
+                for (int ipIdx = 0; ipIdx < ips.Count && ipIdx < ipLimit; ipIdx++)
+                {
+                    Socket upstream = null;
+                    try
+                    {
+                        upstream = ConnectIpWithTimeout(ips[ipIdx], port, attemptTimeoutMs);
+                        upstream.NoDelay = true;
+                        upstream.SendTimeout = attemptTimeoutMs;
+                        upstream.ReceiveTimeout = attemptTimeoutMs;
+
+                        for (int cIdx = 0; cIdx < chunks.Count; cIdx++)
+                        {
+                            SendAll(upstream, chunks[cIdx]);
+                            if (paceMs > 0 && cIdx + 1 < chunks.Count)
+                            {
+                                Thread.Sleep(paceMs);
+                            }
+                        }
+
+                        int n = upstream.Receive(serverBuf, 0, serverBuf.Length, SocketFlags.None);
+                        if (n <= 0)
+                        {
+                            CloseQuiet(upstream);
+                            continue;
+                        }
+
+                        // TLS Alert (0x15) on fragmented ClientHello -> fail over to next strategy
+                        if (initialRecord[0] == 0x16 && serverBuf[0] == 0x15 && strategy != BypassStrategy.Direct)
+                        {
+                            CloseQuiet(upstream);
+                            continue;
+                        }
+
+                        if (cfg.Enabled && cfg.Mode != BypassMode.Off && !IsLocalHost(hostLower))
+                        {
+                            _strategyCacheLock.EnterWriteLock();
+                            try
+                            {
+                                if (_strategyCache.Count > 512)
+                                {
+                                    _strategyCache.Clear();
+                                }
+                                _strategyCache[hostLower] = strategy;
+                            }
+                            finally
+                            {
+                                _strategyCacheLock.ExitWriteLock();
+                            }
+                        }
+
+                        client.ReceiveTimeout = 0;
+                        client.SendTimeout = 0;
+                        upstream.ReceiveTimeout = 0;
+                        upstream.SendTimeout = 0;
+
+                        SendAll(client, serverBuf, 0, n);
+                        if (extraTrailing != null && extraTrailing.Length > 0)
+                        {
+                            SendAll(upstream, extraTrailing);
+                        }
+
+                        Relay(client, upstream);
+                        return true;
+                    }
+                    catch
+                    {
+                        CloseQuiet(upstream);
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private static bool TryParseAbsoluteHttpUri(string target, out string host, out int port, out string originPath)
+        {
+            host = "";
+            port = 80;
+            originPath = "/";
+            if (string.IsNullOrEmpty(target)) return false;
+
+            if (!target.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            string rest = target.Substring(7);
+            int splitIdx = rest.IndexOfAny(new char[] { '/', '?' });
+            string authority;
+            if (splitIdx >= 0)
+            {
+                authority = rest.Substring(0, splitIdx);
+                originPath = (rest[splitIdx] == '/') ? rest.Substring(splitIdx) : ("/" + rest.Substring(splitIdx));
+            }
+            else
+            {
+                authority = rest;
+                originPath = "/";
+            }
+
+            return TryParseHostPort(authority, 80, out host, out port);
+        }
+
+        private bool HandlePlainHttp(Socket client, string method, string target, string version, string hdrStr, byte[] leftover)
+        {
+            string host;
+            int port;
+            string originPath;
+            if (!TryParseAbsoluteHttpUri(target, out host, out port, out originPath))
+            {
+                TrySendAscii(client, "HTTP/1.1 400 Bad Request\r\n\r\n");
+                return false;
+            }
+
+            BypassConfig cfg = GetConfigSnapshot();
+
+            StringBuilder rewritten = new StringBuilder(hdrStr.Length);
+            rewritten.Append(method).Append(' ').Append(originPath).Append(' ').Append(version).Append("\r\n");
+
+            string[] lines = hdrStr.Split(new string[] { "\r\n" }, StringSplitOptions.None);
+            for (int i = 1; i < lines.Length; i++)
+            {
+                string line = lines[i];
+                if (string.IsNullOrEmpty(line)) continue;
+                int colon = line.IndexOf(':');
+                if (colon > 0)
+                {
+                    string key = line.Substring(0, colon).Trim();
+                    if (string.Equals(key, "proxy-connection", StringComparison.OrdinalIgnoreCase))
+                    {
+                        rewritten.Append("Connection:").Append(line.Substring(colon + 1)).Append("\r\n");
+                        continue;
+                    }
+                }
+                rewritten.Append(line).Append("\r\n");
+            }
+            rewritten.Append("\r\n");
+
+            Socket upstream = null;
+            try
+            {
+                if (!string.IsNullOrEmpty(cfg.CustomProxy))
+                {
+                    upstream = ConnectViaCustomProxy(cfg.CustomProxy, host, port);
+                }
+                else
+                {
+                    List<IPAddress> ips = ResolveHost(host, port, cfg.DohEnabled);
+                    for (int i = 0; i < ips.Count && i < 2; i++)
+                    {
+                        try
+                        {
+                            upstream = ConnectIpWithTimeout(ips[i], port, ConnectTimeoutMs);
+                            break;
+                        }
+                        catch
+                        {
+                            upstream = null;
+                        }
+                    }
+                    if (upstream == null)
+                    {
+                        TrySendAscii(client, "HTTP/1.1 502 Bad Gateway\r\n\r\n");
+                        return false;
+                    }
+                }
+            }
+            catch
+            {
+                CloseQuiet(upstream);
+                TrySendAscii(client, "HTTP/1.1 502 Bad Gateway\r\n\r\n");
+                return false;
+            }
+
+            try
+            {
+                upstream.NoDelay = true;
+                client.ReceiveTimeout = 0;
+                client.SendTimeout = 0;
+                upstream.ReceiveTimeout = 0;
+                upstream.SendTimeout = 0;
+
+                string rewrittenStr = rewritten.ToString();
+                byte[] rawReq = Encoding.UTF8.GetBytes(rewrittenStr);
+                bool splitHttp = cfg.Enabled
+                    && cfg.Mode != BypassMode.Off
+                    && string.IsNullOrEmpty(cfg.CustomProxy)
+                    && !IsLocalHost(host);
+
+                if (splitHttp)
+                {
+                    int hostPos = rewrittenStr.IndexOf("\r\nhost:", StringComparison.OrdinalIgnoreCase);
+                    if (hostPos >= 0)
+                    {
+                        int splitAt = Encoding.UTF8.GetByteCount(rewrittenStr.Substring(0, hostPos + 4));
+                        if (splitAt > 0 && splitAt < rawReq.Length)
+                        {
+                            SendAll(upstream, rawReq, 0, splitAt);
+                            Thread.Sleep(1);
+                            SendAll(upstream, rawReq, splitAt, rawReq.Length - splitAt);
+                        }
+                        else
+                        {
+                            SendAll(upstream, rawReq);
+                        }
+                    }
+                    else
+                    {
+                        SendAll(upstream, rawReq);
+                    }
+                }
+                else
+                {
+                    SendAll(upstream, rawReq);
+                }
+
+                if (leftover != null && leftover.Length > 0)
+                {
+                    SendAll(upstream, leftover);
+                }
+
+                Relay(client, upstream);
+                return true;
+            }
+            catch
+            {
+                CloseQuiet(upstream);
+                return false;
+            }
+        }
+
+        private static void CopyAndShutdown(Socket src, Socket dst)
+        {
+            byte[] buf = new byte[32 * 1024];
+            try
+            {
+                while (true)
+                {
+                    int n = src.Receive(buf, 0, buf.Length, SocketFlags.None);
+                    if (n <= 0) break;
+                    SendAll(dst, buf, 0, n);
+                }
+            }
+            catch
+            {
+            }
+            try
+            {
+                dst.Shutdown(SocketShutdown.Send);
+            }
+            catch
+            {
+            }
+        }
+
+        private static void Relay(Socket client, Socket upstream)
+        {
+            Thread c2u = new Thread(delegate()
+            {
+                CopyAndShutdown(client, upstream);
+            });
+            c2u.IsBackground = true;
+            c2u.Name = "SoundCloudDesktop-BypassRelay";
+            c2u.Start();
+
+            CopyAndShutdown(upstream, client);
+            try { c2u.Join(); } catch { }
+
+            CloseQuiet(client);
+            CloseQuiet(upstream);
+        }
+
+        private static void TrySendAscii(Socket sock, string text)
+        {
+            try
+            {
+                SendAll(sock, Encoding.ASCII.GetBytes(text));
+            }
+            catch
+            {
+            }
+        }
+
+        private static void CloseQuiet(Socket sock)
+        {
+            if (sock == null) return;
+            try { sock.Close(); } catch { }
+        }
+    }
+}

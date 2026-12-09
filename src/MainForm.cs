@@ -66,6 +66,14 @@ namespace SoundCloudDesktop
         private ToolStripMenuItem _miQualityHigh;
         private ToolStripMenuItem _miQualityAuto;
         private ToolStripMenuItem _miQualityMp3;
+        private ToolStripMenuItem _miSettingsNetwork;
+        private ToolStripMenuItem _miBypassEnabled;
+        private ToolStripMenuItem _miDohEnabled;
+        private ToolStripMenuItem _miModeAuto;
+        private ToolStripMenuItem _miModeTlsSplit;
+        private ToolStripMenuItem _miModeTlsMulti;
+        private ToolStripMenuItem _miModeTcpSplit;
+        private ToolStripMenuItem _miModeOff;
 
         private NotifyIcon _trayIcon;
         private ContextMenuStrip _trayMenu;
@@ -74,6 +82,9 @@ namespace SoundCloudDesktop
         private ToolStripMenuItem _miTrayTheme;
         private ToolStripMenuItem _miTrayTopMost;
         private ToolStripMenuItem _miTrayCloseToTray;
+        private ToolStripMenuItem _miTrayBypass;
+
+        private BypassProxy _bypassProxy;
 
         private System.Windows.Forms.Timer _copiedTimer;
         private bool _copiedFlashActive;
@@ -465,6 +476,35 @@ namespace SoundCloudDesktop
             _miSettingsAudioQuality.DropDownItems.Add(_miQualityAuto);
             _miSettingsAudioQuality.DropDownItems.Add(_miQualityMp3);
 
+            _miSettingsNetwork = new ToolStripMenuItem("Network / Anti-DPI");
+            _miSettingsNetwork.DropDown.Renderer = renderer;
+            _miBypassEnabled = new ToolStripMenuItem("Bypass DPI (No VPN)");
+            _miBypassEnabled.Click += delegate { ToggleDpiBypass(); };
+            _miDohEnabled = new ToolStripMenuItem("DNS-over-HTTPS (DoH)");
+            _miDohEnabled.Click += delegate { ToggleDoh(); };
+            _miModeAuto = new ToolStripMenuItem("Mode: Auto (Recommended)");
+            _miModeAuto.Click += delegate { SetBypassMode("auto"); };
+            _miModeTlsSplit = new ToolStripMenuItem("Mode: TLS Record Split (SNI)");
+            _miModeTlsSplit.Click += delegate { SetBypassMode("tls_split"); };
+            _miModeTlsMulti = new ToolStripMenuItem("Mode: TLS Multi-Fragment (Strict)");
+            _miModeTlsMulti.Click += delegate { SetBypassMode("tls_multi"); };
+            _miModeTcpSplit = new ToolStripMenuItem("Mode: TCP Segment Split");
+            _miModeTcpSplit.Click += delegate { SetBypassMode("tcp_split"); };
+            _miModeOff = new ToolStripMenuItem("Mode: Direct (Off)");
+            _miModeOff.Click += delegate { SetBypassMode("off"); };
+            ToolStripMenuItem miCustomProxy = new ToolStripMenuItem("Set Custom Proxy...");
+            miCustomProxy.Click += delegate { ShowCustomProxyDialog(); };
+            _miSettingsNetwork.DropDownItems.Add(_miBypassEnabled);
+            _miSettingsNetwork.DropDownItems.Add(_miDohEnabled);
+            _miSettingsNetwork.DropDownItems.Add(new ToolStripSeparator());
+            _miSettingsNetwork.DropDownItems.Add(_miModeAuto);
+            _miSettingsNetwork.DropDownItems.Add(_miModeTlsSplit);
+            _miSettingsNetwork.DropDownItems.Add(_miModeTlsMulti);
+            _miSettingsNetwork.DropDownItems.Add(_miModeTcpSplit);
+            _miSettingsNetwork.DropDownItems.Add(_miModeOff);
+            _miSettingsNetwork.DropDownItems.Add(new ToolStripSeparator());
+            _miSettingsNetwork.DropDownItems.Add(miCustomProxy);
+
             ToolStripMenuItem miZoomIn = new ToolStripMenuItem("Zoom In (Ctrl++)");
             miZoomIn.Click += delegate { AdjustZoom(0.1); };
 
@@ -500,6 +540,7 @@ namespace SoundCloudDesktop
             _settingsMenu.Items.Add(_miSettingsCloseToTray);
             _settingsMenu.Items.Add(_miSettingsLyrics);
             _settingsMenu.Items.Add(_miSettingsAudioQuality);
+            _settingsMenu.Items.Add(_miSettingsNetwork);
             _settingsMenu.Items.Add(new ToolStripSeparator());
             _settingsMenu.Items.Add(miZoomIn);
             _settingsMenu.Items.Add(miZoomOut);
@@ -555,6 +596,9 @@ namespace SoundCloudDesktop
             _miTrayCloseToTray = new ToolStripMenuItem("Close to Tray");
             _miTrayCloseToTray.Click += delegate { ToggleCloseToTray(); };
 
+            _miTrayBypass = new ToolStripMenuItem("Bypass DPI (No VPN)");
+            _miTrayBypass.Click += delegate { ToggleDpiBypass(); };
+
             ToolStripMenuItem miTrayExit = new ToolStripMenuItem("Exit");
             miTrayExit.Click += delegate { ExitApplication(); };
 
@@ -568,6 +612,7 @@ namespace SoundCloudDesktop
             _trayMenu.Items.Add(_miTrayTheme);
             _trayMenu.Items.Add(_miTrayTopMost);
             _trayMenu.Items.Add(_miTrayCloseToTray);
+            _trayMenu.Items.Add(_miTrayBypass);
             _trayMenu.Items.Add(new ToolStripSeparator());
             _trayMenu.Items.Add(miTrayExit);
 
@@ -606,7 +651,18 @@ namespace SoundCloudDesktop
 
             try
             {
-                CoreWebView2EnvironmentOptions options = new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required");
+                string browserArgs = "--autoplay-policy=no-user-gesture-required";
+                try
+                {
+                    _bypassProxy = BypassProxy.Start(BypassConfig.FromSettings(_settings));
+                    browserArgs = _bypassProxy.GetWebView2BrowserArgs();
+                }
+                catch
+                {
+                    _bypassProxy = null;
+                }
+
+                CoreWebView2EnvironmentOptions options = new CoreWebView2EnvironmentOptions(browserArgs);
                 _env = await CoreWebView2Environment.CreateAsync(null, AppSettings.UserDataFolder, options);
                 await _webView.EnsureCoreWebView2Async(_env);
 
@@ -1548,6 +1604,10 @@ namespace SoundCloudDesktop
             {
                 _miSettingsAudioQuality.DropDown.Renderer = renderer;
             }
+            if (_miSettingsNetwork != null && _miSettingsNetwork.DropDown != null)
+            {
+                _miSettingsNetwork.DropDown.Renderer = renderer;
+            }
             if (_miTrayTheme != null && _miTrayTheme.DropDown != null)
             {
                 _miTrayTheme.DropDown.Renderer = renderer;
@@ -1613,6 +1673,124 @@ namespace SoundCloudDesktop
 
             if (_miTrayTopMost != null) _miTrayTopMost.Checked = _settings.AlwaysOnTop;
             if (_miTrayCloseToTray != null) _miTrayCloseToTray.Checked = _settings.CloseToTray;
+            if (_miTrayBypass != null) _miTrayBypass.Checked = _settings.DpiBypassEnabled;
+
+            if (_miBypassEnabled != null) _miBypassEnabled.Checked = _settings.DpiBypassEnabled;
+            if (_miDohEnabled != null) _miDohEnabled.Checked = _settings.DohEnabled;
+            string bypassMode = BypassConfig.NormalizeMode(_settings.DpiBypassMode);
+            if (_miModeAuto != null) _miModeAuto.Checked = (bypassMode == "auto");
+            if (_miModeTlsSplit != null) _miModeTlsSplit.Checked = (bypassMode == "tls_split");
+            if (_miModeTlsMulti != null) _miModeTlsMulti.Checked = (bypassMode == "tls_multi");
+            if (_miModeTcpSplit != null) _miModeTcpSplit.Checked = (bypassMode == "tcp_split");
+            if (_miModeOff != null) _miModeOff.Checked = (bypassMode == "off");
+        }
+
+        private void UpdateBypassConfig()
+        {
+            if (_bypassProxy != null)
+            {
+                _bypassProxy.UpdateConfig(BypassConfig.FromSettings(_settings));
+            }
+        }
+
+        private void ToggleDpiBypass()
+        {
+            _settings.DpiBypassEnabled = !_settings.DpiBypassEnabled;
+            _settings.Save();
+            UpdateBypassConfig();
+            UpdateUiState();
+        }
+
+        private void ToggleDoh()
+        {
+            _settings.DohEnabled = !_settings.DohEnabled;
+            _settings.Save();
+            UpdateBypassConfig();
+            UpdateUiState();
+        }
+
+        private void SetBypassMode(string mode)
+        {
+            _settings.DpiBypassMode = BypassConfig.NormalizeMode(mode);
+            _settings.Save();
+            UpdateBypassConfig();
+            UpdateUiState();
+        }
+
+        private void ShowCustomProxyDialog()
+        {
+            using (Form dlg = new Form())
+            {
+                dlg.Text = "Custom Upstream Proxy";
+                dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
+                dlg.MaximizeBox = false;
+                dlg.MinimizeBox = false;
+                dlg.StartPosition = FormStartPosition.CenterParent;
+                dlg.ClientSize = new Size(420, 140);
+                dlg.BackColor = _activeTheme.ToolbarBg;
+                dlg.ForeColor = _activeTheme.TextPrimary;
+
+                Label lbl = new Label();
+                lbl.Text = "Optional http:// or socks5:// proxy URL (leave empty to disable):";
+                lbl.AutoSize = false;
+                lbl.Bounds = new Rectangle(14, 14, 392, 20);
+                lbl.ForeColor = _activeTheme.TextPrimary;
+
+                TextBox tb = new TextBox();
+                tb.Bounds = new Rectangle(14, 42, 392, 24);
+                tb.Text = _settings.CustomProxy ?? "";
+                tb.BackColor = _activeTheme.BodyBg;
+                tb.ForeColor = _activeTheme.TextPrimary;
+
+                Button btnClear = new Button();
+                btnClear.Text = "Clear";
+                btnClear.Bounds = new Rectangle(14, 86, 80, 30);
+                btnClear.FlatStyle = FlatStyle.Flat;
+                btnClear.Click += delegate { tb.Text = ""; };
+
+                Button btnOk = new Button();
+                btnOk.Text = "Save";
+                btnOk.Bounds = new Rectangle(236, 86, 80, 30);
+                btnOk.FlatStyle = FlatStyle.Flat;
+                btnOk.Click += delegate
+                {
+                    string candidate = (tb.Text ?? "").Trim();
+                    if (!string.IsNullOrEmpty(candidate))
+                    {
+                        BypassProxy.ParsedProxyUrl parsed;
+                        string err;
+                        if (!BypassProxy.TryParseCustomProxyUrl(candidate, out parsed, out err))
+                        {
+                            MessageBox.Show(dlg, err, "Custom Upstream Proxy", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            return;
+                        }
+                    }
+                    dlg.DialogResult = DialogResult.OK;
+                    dlg.Close();
+                };
+
+                Button btnCancel = new Button();
+                btnCancel.Text = "Cancel";
+                btnCancel.DialogResult = DialogResult.Cancel;
+                btnCancel.Bounds = new Rectangle(326, 86, 80, 30);
+                btnCancel.FlatStyle = FlatStyle.Flat;
+
+                dlg.Controls.Add(lbl);
+                dlg.Controls.Add(tb);
+                dlg.Controls.Add(btnClear);
+                dlg.Controls.Add(btnOk);
+                dlg.Controls.Add(btnCancel);
+                dlg.AcceptButton = btnOk;
+                dlg.CancelButton = btnCancel;
+
+                if (dlg.ShowDialog(this) == DialogResult.OK)
+                {
+                    _settings.CustomProxy = (tb.Text ?? "").Trim();
+                    _settings.Save();
+                    UpdateBypassConfig();
+                    UpdateUiState();
+                }
+            }
         }
 
         private void SetAudioQuality(string mode)
@@ -1852,6 +2030,12 @@ namespace SoundCloudDesktop
             }
 
             _stopPipe = true;
+
+            if (_bypassProxy != null)
+            {
+                try { _bypassProxy.Dispose(); } catch { }
+                _bypassProxy = null;
+            }
 
             if (_controller != null)
             {

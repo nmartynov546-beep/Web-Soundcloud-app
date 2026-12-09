@@ -24,6 +24,10 @@ namespace SoundCloudDesktop
         public string LyricsProvider = "lrclib";
         public string YandexMusicToken = "";
         public string AudioQuality = "high";
+        public bool DpiBypassEnabled = true;
+        public string DpiBypassMode = "auto";
+        public bool DohEnabled = true;
+        public string CustomProxy = "";
 
         public static string AppDataRoot
         {
@@ -100,6 +104,18 @@ namespace SoundCloudDesktop
                     string norm = aq.Trim().ToLowerInvariant();
                     s.AudioQuality = (norm == "auto" || norm == "mp3" || norm == "high") ? norm : "high";
                 }
+                s.DpiBypassEnabled = ReadBool(map, "DpiBypassEnabled", s.DpiBypassEnabled);
+                string bypassMode;
+                if (map.TryGetValue("DpiBypassMode", out bypassMode))
+                {
+                    s.DpiBypassMode = BypassConfig.NormalizeMode(bypassMode);
+                }
+                s.DohEnabled = ReadBool(map, "DohEnabled", s.DohEnabled);
+                string customProxy;
+                if (map.TryGetValue("CustomProxy", out customProxy))
+                {
+                    s.CustomProxy = customProxy.Trim();
+                }
             }
             catch
             {
@@ -133,6 +149,13 @@ namespace SoundCloudDesktop
                     sb.AppendLine("YandexMusicToken=" + YandexMusicToken);
                 }
                 sb.AppendLine("AudioQuality=" + NormalizeAudioQuality(AudioQuality));
+                sb.AppendLine("DpiBypassEnabled=" + DpiBypassEnabled.ToString());
+                sb.AppendLine("DpiBypassMode=" + BypassConfig.NormalizeMode(DpiBypassMode));
+                sb.AppendLine("DohEnabled=" + DohEnabled.ToString());
+                if (!string.IsNullOrEmpty(CustomProxy))
+                {
+                    sb.AppendLine("CustomProxy=" + CustomProxy.Trim());
+                }
                 File.WriteAllText(SettingsPath, sb.ToString(), Encoding.UTF8);
             }
             catch
