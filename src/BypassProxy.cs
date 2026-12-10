@@ -34,6 +34,7 @@ namespace SoundCloudDesktop
         public BypassMode Mode { get; set; }
         public bool DohEnabled { get; set; }
         public string CustomProxy { get; set; }
+        public string ProxyScope { get; set; }
 
         public BypassConfig()
         {
@@ -41,6 +42,7 @@ namespace SoundCloudDesktop
             Mode = BypassMode.Auto;
             DohEnabled = true;
             CustomProxy = "";
+            ProxyScope = "soundcloud";
         }
 
         public static BypassConfig FromSettings(AppSettings settings)
@@ -55,6 +57,7 @@ namespace SoundCloudDesktop
             cfg.Mode = ParseMode(settings.DpiBypassMode);
             cfg.DohEnabled = settings.DohEnabled;
             cfg.CustomProxy = (settings.CustomProxy ?? "").Trim();
+            cfg.ProxyScope = AppSettings.NormalizeProxyScope(settings.ProxyScope);
             return cfg;
         }
 
@@ -102,6 +105,7 @@ namespace SoundCloudDesktop
             copy.Mode = Mode;
             copy.DohEnabled = DohEnabled;
             copy.CustomProxy = (CustomProxy ?? "").Trim();
+            copy.ProxyScope = AppSettings.NormalizeProxyScope(ProxyScope);
             return copy;
         }
     }
@@ -295,7 +299,7 @@ namespace SoundCloudDesktop
 
         public string GetWebView2BrowserArgs()
         {
-            return "--disable-features=CalculateNativeWinOcclusion,IntensiveWakeUpThrottling,UseEcoQoSForBackgroundProcess --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --autoplay-policy=no-user-gesture-required --disable-quic --proxy-server=http://127.0.0.1:"
+            return "--disable-features=CalculateNativeWinOcclusion,IntensiveWakeUpThrottling,UseEcoQoSForBackgroundProcess,Translate --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --autoplay-policy=no-user-gesture-required --disable-quic --proxy-server=http://127.0.0.1:"
                 + _port.ToString(CultureInfo.InvariantCulture)
                 + " --proxy-bypass-list=\"localhost;127.0.0.1;[::1]\"";
         }
@@ -973,6 +977,12 @@ namespace SoundCloudDesktop
                 defaultPort = 8080;
                 rest = trimmed.Substring(7);
             }
+            else if (lower.StartsWith("https://", StringComparison.Ordinal))
+            {
+                isSocks5 = false;
+                defaultPort = 443;
+                rest = trimmed.Substring(8);
+            }
             else if (lower.StartsWith("socks5://", StringComparison.Ordinal))
             {
                 isSocks5 = true;
@@ -987,7 +997,7 @@ namespace SoundCloudDesktop
             }
             else
             {
-                error = "Unsupported proxy scheme (expected http:// or socks5://)";
+                error = "Unsupported proxy scheme (expected http://, https://, socks5://, or socks5h://)";
                 return false;
             }
 
@@ -1036,6 +1046,174 @@ namespace SoundCloudDesktop
                 HasAuth = hasAuth
             };
             return true;
+        }
+
+        internal sealed class DetectedLocalProxy
+        {
+            public string Url;
+            public string Label;
+        }
+
+        internal sealed class RegionCheckResult
+        {
+            public bool Ok;
+            public string Country;
+            public string Ip;
+            public string Error;
+        }
+
+        private static bool MatchesDomainSuffix(string hostLower, string suffix)
+        {
+            return string.Equals(hostLower, suffix, StringComparison.OrdinalIgnoreCase)
+                || hostLower.EndsWith("." + suffix, StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal static bool ShouldUseCustomProxy(string host, string proxyScope)
+        {
+            if (string.IsNullOrWhiteSpace(host) || IsLocalHost(host))
+            {
+                return false;
+            }
+            string scope = AppSettings.NormalizeProxyScope(proxyScope);
+            if (scope == "all")
+            {
+                return true;
+            }
+            string h = StripIpBrackets(host).Trim().TrimEnd('.').ToLowerInvariant();
+            if (MatchesDomainSuffix(h, "soundcloud.com")) return true;
+            if (MatchesDomainSuffix(h, "sndcdn.com")) return true;
+            if (MatchesDomainSuffix(h, "soundcloud.cloud")) return true;
+            if (MatchesDomainSuffix(h, "lrclib.net")) return true;
+            if (MatchesDomainSuffix(h, "genius.com")) return true;
+            if (h == "1.1.1.1" || h == "1.0.0.1") return true;
+            return false;
+        }
+
+        internal static DetectedLocalProxy AutoDetectLocalProxy(int excludePort)
+        {
+            int[] ports = new int[] { 40000, 10808, 10809, 12334, 12335, 2080, 2081, 7890, 7891, 1080, 9050, 9150 };
+            string[] urls = new string[]
+            {
+                "socks5h://127.0.0.1:40000",
+                "socks5h://127.0.0.1:10808",
+                "http://127.0.0.1:10809",
+                "socks5h://127.0.0.1:12334",
+                "http://127.0.0.1:12335",
+                "socks5h://127.0.0.1:2080",
+                "http://127.0.0.1:2081",
+                "http://127.0.0.1:7890",
+                "socks5h://127.0.0.1:7891",
+                "socks5h://127.0.0.1:1080",
+                "socks5h://127.0.0.1:9050",
+                "socks5h://127.0.0.1:9150"
+            };
+            string[] labels = new string[]
+            {
+                "Cloudflare WARP (40000)",
+                "v2rayN / Hiddify SOCKS5 (10808)",
+                "v2rayN / Hiddify HTTP (10809)",
+                "Hiddify SOCKS5 (12334)",
+                "Hiddify HTTP (12335)",
+                "Nekoray / NekoBox SOCKS5 (2080)",
+                "Nekoray / NekoBox HTTP (2081)",
+                "Clash / Mihomo HTTP (7890)",
+                "Clash / Mihomo SOCKS5 (7891)",
+                "Local SOCKS5 (1080)",
+                "Tor SOCKS5 (9050)",
+                "Tor Browser SOCKS5 (9150)"
+            };
+
+            for (int i = 0; i < ports.Length; i++)
+            {
+                int port = ports[i];
+                if (port == excludePort) continue;
+                try
+                {
+                    using (Socket s = ConnectIpWithTimeout(IPAddress.Loopback, port, 180))
+                    {
+                        if (s != null && s.Connected)
+                        {
+                            DetectedLocalProxy res = new DetectedLocalProxy();
+                            res.Url = urls[i];
+                            res.Label = labels[i];
+                            return res;
+                        }
+                    }
+                }
+                catch
+                {
+                }
+            }
+            return null;
+        }
+
+        internal static string ParseCdnTraceCountry(string traceBody)
+        {
+            if (string.IsNullOrEmpty(traceBody)) return "";
+            string[] lines = traceBody.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i].Trim();
+                if (line.StartsWith("loc=", StringComparison.OrdinalIgnoreCase))
+                {
+                    return line.Substring(4).Trim().ToUpperInvariant();
+                }
+            }
+            return "";
+        }
+
+        internal static string ParseCdnTraceIp(string traceBody)
+        {
+            if (string.IsNullOrEmpty(traceBody)) return "";
+            string[] lines = traceBody.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i].Trim();
+                if (line.StartsWith("ip=", StringComparison.OrdinalIgnoreCase))
+                {
+                    return line.Substring(3).Trim();
+                }
+            }
+            return "";
+        }
+
+        internal static RegionCheckResult CheckExitRegion(string proxyUrlOverride)
+        {
+            try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; } catch { }
+            RegionCheckResult res = new RegionCheckResult();
+            res.Country = "";
+            res.Ip = "";
+            res.Error = "";
+            try
+            {
+                string proxyToUse = !string.IsNullOrWhiteSpace(proxyUrlOverride)
+                    ? proxyUrlOverride.Trim()
+                    : ActiveProxyUrl;
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create("https://1.1.1.1/cdn-cgi/trace");
+                req.Method = "GET";
+                req.Timeout = 6000;
+                req.ReadWriteTimeout = 6000;
+                req.UserAgent = "AuraWave/1.0";
+                req.Proxy = !string.IsNullOrWhiteSpace(proxyToUse)
+                    ? (IWebProxy)new WebProxy(proxyToUse)
+                    : null;
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                using (Stream st = resp.GetResponseStream())
+                using (StreamReader sr = new StreamReader(st, Encoding.UTF8))
+                {
+                    string body = sr.ReadToEnd();
+                    res.Country = ParseCdnTraceCountry(body);
+                    res.Ip = ParseCdnTraceIp(body);
+                    res.Ok = !string.IsNullOrEmpty(res.Country);
+                    if (!res.Ok) res.Error = "No loc field in trace";
+                }
+            }
+            catch (Exception ex)
+            {
+                res.Ok = false;
+                res.Error = ex.Message;
+            }
+            return res;
         }
 
         private static Socket ConnectTcpWithTimeout(string host, int port, int timeoutMs)
@@ -1622,7 +1800,7 @@ namespace SoundCloudDesktop
         {
             BypassConfig cfg = GetConfigSnapshot();
 
-            if (!string.IsNullOrEmpty(cfg.CustomProxy))
+            if (!string.IsNullOrEmpty(cfg.CustomProxy) && ShouldUseCustomProxy(host, cfg.ProxyScope))
             {
                 Socket customUpstream = null;
                 try
@@ -1843,10 +2021,11 @@ namespace SoundCloudDesktop
             }
             rewritten.Append("\r\n");
 
+            bool useCustom = !string.IsNullOrEmpty(cfg.CustomProxy) && ShouldUseCustomProxy(host, cfg.ProxyScope);
             Socket upstream = null;
             try
             {
-                if (!string.IsNullOrEmpty(cfg.CustomProxy))
+                if (useCustom)
                 {
                     upstream = ConnectViaCustomProxy(cfg.CustomProxy, host, port);
                 }
@@ -1891,7 +2070,7 @@ namespace SoundCloudDesktop
                 byte[] rawReq = Encoding.UTF8.GetBytes(rewrittenStr);
                 bool splitHttp = cfg.Enabled
                     && cfg.Mode != BypassMode.Off
-                    && string.IsNullOrEmpty(cfg.CustomProxy)
+                    && !useCustom
                     && !IsLocalHost(host);
 
                 if (splitHttp)

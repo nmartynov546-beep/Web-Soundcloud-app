@@ -84,10 +84,25 @@ namespace SoundCloudDesktop
             }
             ::-webkit-scrollbar-thumb:hover { background: var(--sc-accent, #ff5500); }
 
+            /* Default tokens (used by lyrics overlay/page even in 'original' theme) */
+            :root {
+                --sc-bg: #121212;
+                --sc-bg-rgb: 18, 18, 18;
+                --sc-surface: #181818;
+                --sc-surface-2: #222222;
+                --sc-border: #2d2d2d;
+                --sc-text: #ffffff;
+                --sc-muted: #9a9aa2;
+                --sc-accent: #ff5500;
+                --sc-accent-rgb: 255, 85, 0;
+                --sc-accent-text: #ffffff;
+            }
+
             /* Theme token definitions (never active for 'original') */
             html.sc-theme-dark {
                 color-scheme: dark;
                 --sc-bg: #111113;
+                --sc-bg-rgb: 17, 17, 19;
                 --sc-surface: #18181b;
                 --sc-surface-2: #222226;
                 --sc-border: #2d2d32;
@@ -102,6 +117,7 @@ namespace SoundCloudDesktop
             html.sc-theme-amoled {
                 color-scheme: dark;
                 --sc-bg: #000000;
+                --sc-bg-rgb: 0, 0, 0;
                 --sc-surface: #0a0a0a;
                 --sc-surface-2: #141414;
                 --sc-border: #1e1e1e;
@@ -116,6 +132,7 @@ namespace SoundCloudDesktop
             html.sc-theme-light {
                 color-scheme: light;
                 --sc-bg: #ffffff;
+                --sc-bg-rgb: 255, 255, 255;
                 --sc-surface: #f4f4f6;
                 --sc-surface-2: #e9e9ee;
                 --sc-border: #dcdce0;
@@ -130,6 +147,7 @@ namespace SoundCloudDesktop
             html.sc-theme-cyber {
                 color-scheme: dark;
                 --sc-bg: #0e0a18;
+                --sc-bg-rgb: 14, 10, 24;
                 --sc-surface: #151022;
                 --sc-surface-2: #1f1733;
                 --sc-border: #2d2246;
@@ -144,6 +162,7 @@ namespace SoundCloudDesktop
             html.sc-theme-ocean {
                 color-scheme: dark;
                 --sc-bg: #091018;
+                --sc-bg-rgb: 9, 16, 24;
                 --sc-surface: #0e1722;
                 --sc-surface-2: #152233;
                 --sc-border: #1e3044;
@@ -165,7 +184,13 @@ namespace SoundCloudDesktop
                 --primary-color: var(--sc-accent);
                 --secondary-color: var(--sc-surface-2);
                 --surface-color: var(--sc-surface);
+                --background-base-color: var(--sc-bg);
+                --background-surface: var(--sc-surface);
                 --background-surface-color: var(--sc-bg);
+                --surface-primary: var(--sc-surface);
+                --surface-secondary: var(--sc-surface-2);
+                --border-primary: var(--sc-border);
+                --border-secondary: var(--sc-border);
                 --highlight-color: var(--sc-surface-2);
                 --background-highlight-color: var(--sc-surface-2);
                 --font-primary-color: var(--sc-text);
@@ -199,6 +224,7 @@ namespace SoundCloudDesktop
             html:is(.sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .l-container,
             html:is(.sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .l-content,
             html:is(.sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .l-main,
+            html:is(.sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .l-sidebar-right,
             html:is(.sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .l-fluid-fixed,
             html:is(.sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .stream__list {
                 background-color: var(--sc-bg) !important;
@@ -219,7 +245,18 @@ namespace SoundCloudDesktop
             html:is(.sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .listenEngagement,
             html:is(.sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .trackItem,
             html:is(.sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .compactTrackListItem,
-            html:is(.sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sidebarModule {
+            html:is(.sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sidebarModule,
+            html:is(.sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .whoToFollowModule,
+            html:is(.sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .mixedSelectionModule,
+            html:is(.sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .recentlyPlayedModule,
+            html:is(.sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playableTile,
+            html:is(.sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .audibleTile,
+            html:is(.sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .tileGallery__sliderPanel,
+            html:is(.sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .queue,
+            html:is(.sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .queue__panel,
+            html:is(.sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .queueItemView,
+            html:is(.sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .artistTools,
+            html:is(.sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .insightsModule {
                 background-color: var(--sc-surface) !important;
                 color: var(--sc-text) !important;
                 border-color: var(--sc-border) !important;
@@ -232,7 +269,8 @@ namespace SoundCloudDesktop
             }
 
             html:is(.sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) input,
-            html:is(.sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) textarea {
+            html:is(.sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) textarea,
+            html:is(.sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .headerSearch__input {
                 background-color: var(--sc-surface-2) !important;
                 color: var(--sc-text) !important;
                 border-color: var(--sc-border) !important;
@@ -768,6 +806,47 @@ namespace SoundCloudDesktop
         return data;
     }
 
+    let lastGeoblockTrackId = '';
+    function inspectGeoblock(data, depth) {
+        if (!data || typeof data !== 'object' || (depth || 0) > 4) return;
+        const nextDepth = (depth || 0) + 1;
+        if (Array.isArray(data)) {
+            for (let i = 0; i < data.length; i++) {
+                inspectGeoblock(data[i], nextDepth);
+            }
+            return;
+        }
+        if (data.kind === 'track' && typeof data.policy === 'string') {
+            const pol = data.policy.toUpperCase();
+            const trans = (data.media && Array.isArray(data.media.transcodings)) ? data.media.transcodings : null;
+            const mon = typeof data.monetization_model === 'string' ? data.monetization_model.toUpperCase() : '';
+            const blocked = (pol === 'BLOCK') || (trans !== null && trans.length === 0 && mon === 'BLACKBOX');
+            if (blocked) {
+                const tid = String(data.id || data.permalink_url || data.title || 'track');
+                if (tid !== lastGeoblockTrackId) {
+                    lastGeoblockTrackId = tid;
+                    try {
+                        window.dispatchEvent(new CustomEvent('aurawave-geoblock', {
+                            detail: {
+                                id: data.id || 0,
+                                title: data.title || '',
+                                artist: (data.user && data.user.username) ? data.user.username : '',
+                                policy: pol,
+                                monetization: mon
+                            }
+                        }));
+                    } catch (_) {}
+                }
+            }
+        }
+        if (data.track && typeof data.track === 'object') {
+            inspectGeoblock(data.track, nextDepth);
+        }
+        if (Array.isArray(data.collection)) {
+            inspectGeoblock(data.collection, nextDepth);
+        }
+    }
+
     function installNetworkAdFilter() {
         if (window.__scDesktopNetFilter) return;
         window.__scDesktopNetFilter = true;
@@ -787,10 +866,16 @@ namespace SoundCloudDesktop
                         return resp;
                     }
                     const shouldClean = window.__scDesktopAdBlock || (window.__scDesktopAudioQuality && window.__scDesktopAudioQuality !== 'auto');
-                    if (!shouldClean) return resp;
                     const ct = (resp.headers && resp.headers.get('content-type')) || '';
                     if (ct.indexOf('application/json') === -1) return resp;
+                    if (!shouldClean) {
+                        resp.clone().json().then(function (json) {
+                            inspectGeoblock(json, 0);
+                        }).catch(function () {});
+                        return resp;
+                    }
                     return resp.clone().json().then(function (json) {
+                        inspectGeoblock(json, 0);
                         const clean = sanitizePayload(json, 0);
                         return new Response(JSON.stringify(clean), {
                             status: resp.status,
@@ -829,12 +914,14 @@ namespace SoundCloudDesktop
                 }
                 if (url && (url.indexOf('api-v2.soundcloud.com') !== -1 || url.indexOf('api.soundcloud.com') !== -1)) {
                     xhr.addEventListener('readystatechange', function () {
-                        const shouldClean = window.__scDesktopAdBlock || (window.__scDesktopAudioQuality && window.__scDesktopAudioQuality !== 'auto');
-                        if (!shouldClean || xhr.readyState !== 4 || xhr.status !== 200) return;
+                        if (xhr.readyState !== 4 || xhr.status !== 200) return;
                         try {
                             const raw = xhr.responseText;
                             if (!raw || raw.charAt(0) !== '{') return;
                             const parsed = JSON.parse(raw);
+                            inspectGeoblock(parsed, 0);
+                            const shouldClean = window.__scDesktopAdBlock || (window.__scDesktopAudioQuality && window.__scDesktopAudioQuality !== 'auto');
+                            if (!shouldClean) return;
                             const clean = JSON.stringify(sanitizePayload(parsed, 0));
                             Object.defineProperty(xhr, 'responseText', { configurable: true, get: function () { return clean; } });
                             Object.defineProperty(xhr, 'response', { configurable: true, get: function () { return xhr.responseType === 'json' ? JSON.parse(clean) : clean; } });
@@ -1014,7 +1101,7 @@ namespace SoundCloudDesktop
         pushStateIfChanged(true);
     }
 
-    setInterval(function () { pushStateIfChanged(false); }, 900);
+    setInterval(function () { syncThemeClass(); pushStateIfChanged(false); }, 900);
 })();
 ";
     }

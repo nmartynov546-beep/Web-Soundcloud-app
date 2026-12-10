@@ -15,6 +15,7 @@ namespace SoundCloudDesktop
         public bool IsMaximized = false;
         public bool CloseToTray = true;
         public bool AlwaysOnTop = false;
+        public bool Borderless = false;
         public bool ShowToolbar = true;
         public bool HideUpsellBanners = true;
         public bool BlockAds = true;
@@ -28,6 +29,7 @@ namespace SoundCloudDesktop
         public string DpiBypassMode = "auto";
         public bool DohEnabled = true;
         public string CustomProxy = "";
+        public string ProxyScope = "soundcloud";
 
         public static string AppDataRoot
         {
@@ -74,6 +76,7 @@ namespace SoundCloudDesktop
                 s.IsMaximized = ReadBool(map, "IsMaximized", s.IsMaximized);
                 s.CloseToTray = ReadBool(map, "CloseToTray", s.CloseToTray);
                 s.AlwaysOnTop = ReadBool(map, "AlwaysOnTop", s.AlwaysOnTop);
+                s.Borderless = ReadBool(map, "Borderless", s.Borderless);
                 s.ShowToolbar = ReadBool(map, "ShowToolbar", s.ShowToolbar);
                 s.HideUpsellBanners = ReadBool(map, "HideUpsellBanners", s.HideUpsellBanners);
                 s.BlockAds = ReadBool(map, "BlockAds", s.BlockAds);
@@ -116,6 +119,11 @@ namespace SoundCloudDesktop
                 {
                     s.CustomProxy = customProxy.Trim();
                 }
+                string proxyScope;
+                if (map.TryGetValue("ProxyScope", out proxyScope))
+                {
+                    s.ProxyScope = NormalizeProxyScope(proxyScope);
+                }
             }
             catch
             {
@@ -137,6 +145,7 @@ namespace SoundCloudDesktop
                 sb.AppendLine("IsMaximized=" + IsMaximized.ToString());
                 sb.AppendLine("CloseToTray=" + CloseToTray.ToString());
                 sb.AppendLine("AlwaysOnTop=" + AlwaysOnTop.ToString());
+                sb.AppendLine("Borderless=" + Borderless.ToString());
                 sb.AppendLine("ShowToolbar=" + ShowToolbar.ToString());
                 sb.AppendLine("HideUpsellBanners=" + HideUpsellBanners.ToString());
                 sb.AppendLine("BlockAds=" + BlockAds.ToString());
@@ -156,6 +165,7 @@ namespace SoundCloudDesktop
                 {
                     sb.AppendLine("CustomProxy=" + CustomProxy.Trim());
                 }
+                sb.AppendLine("ProxyScope=" + NormalizeProxyScope(ProxyScope));
                 File.WriteAllText(SettingsPath, sb.ToString(), Encoding.UTF8);
             }
             catch
@@ -169,6 +179,14 @@ namespace SoundCloudDesktop
             if (string.IsNullOrEmpty(val)) return "high";
             string norm = val.Trim().ToLowerInvariant();
             return (norm == "auto" || norm == "mp3" || norm == "high") ? norm : "high";
+        }
+
+        public static string NormalizeProxyScope(string val)
+        {
+            if (string.IsNullOrEmpty(val)) return "soundcloud";
+            string norm = val.Trim().ToLowerInvariant();
+            if (norm == "all" || norm == "global") return "all";
+            return "soundcloud";
         }
 
         private static int ReadInt(Dictionary<string, string> map, string key, int def)

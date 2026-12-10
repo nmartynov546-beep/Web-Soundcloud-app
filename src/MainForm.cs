@@ -32,6 +32,7 @@ namespace SoundCloudDesktop
         private Panel _toolbar;
         private Panel _sepLeft;
         private Panel _sepRight;
+        private Panel _sepWinControls;
         private Button _btnBack;
         private Button _btnForward;
         private Button _btnReload;
@@ -48,6 +49,9 @@ namespace SoundCloudDesktop
         private Button _btnMini;
         private Button _btnTopMost;
         private Button _btnSettings;
+        private Button _btnWinMin;
+        private Button _btnWinMax;
+        private Button _btnWinClose;
         private Button[] _toolbarButtons;
 
         private ContextMenuStrip _themeMenu;
@@ -55,6 +59,7 @@ namespace SoundCloudDesktop
         private ToolStripMenuItem _miSettingsToolbar;
         private ToolStripMenuItem _miSettingsMini;
         private ToolStripMenuItem _miSettingsFullscreen;
+        private ToolStripMenuItem _miSettingsBorderless;
         private ToolStripMenuItem _miSettingsTheme;
         private ToolStripMenuItem _miSettingsTopMost;
         private ToolStripMenuItem _miSettingsCleanMode;
@@ -74,6 +79,8 @@ namespace SoundCloudDesktop
         private ToolStripMenuItem _miModeTlsMulti;
         private ToolStripMenuItem _miModeTcpSplit;
         private ToolStripMenuItem _miModeOff;
+        private ToolStripMenuItem _miScopeSoundCloud;
+        private ToolStripMenuItem _miScopeAll;
 
         private NotifyIcon _trayIcon;
         private ContextMenuStrip _trayMenu;
@@ -96,6 +103,7 @@ namespace SoundCloudDesktop
         private bool _isMiniMode;
         private bool _isFullscreen;
         private bool _isLyricsOpen;
+        private bool _isLyricsPageOpen;
         private bool _allowExit;
         private volatile bool _stopPipe;
 
@@ -105,6 +113,10 @@ namespace SoundCloudDesktop
         private FormWindowState _fsSavedWindowState;
 
         private int _lastToggleTick;
+        private Point _dragDownScreen;
+        private bool _dragPending;
+        private bool _suppressNowPlayingClick;
+        private bool _applyingChrome;
 
         public MainForm(string initialUrl)
         {
@@ -124,6 +136,7 @@ namespace SoundCloudDesktop
             }
 
             RestoreInitialBounds();
+            ApplyWindowChrome();
             BuildToolbar();
             BuildThemeMenu();
             BuildSettingsMenu();
@@ -146,6 +159,39 @@ namespace SoundCloudDesktop
             base.OnHandleCreated(e);
             bool dark = _activeTheme == null || _activeTheme.DarkTitleBar;
             NativeMethods.EnableDarkTitleBar(Handle, dark);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == NativeMethods.WM_NCHITTEST
+                && _settings != null
+                && _settings.Borderless
+                && !_isFullscreen
+                && !_isMiniMode
+                && WindowState == FormWindowState.Normal)
+            {
+                base.WndProc(ref m);
+                int lp = m.LParam.ToInt32();
+                int sx = (short)(lp & 0xFFFF);
+                int sy = (short)((lp >> 16) & 0xFFFF);
+                Point pt = PointToClient(new Point(sx, sy));
+                const int grip = 6;
+                bool left = pt.X <= grip;
+                bool right = pt.X >= ClientSize.Width - grip;
+                bool top = pt.Y <= grip;
+                bool bottom = pt.Y >= ClientSize.Height - grip;
+
+                if (top && left) { m.Result = new IntPtr(NativeMethods.HTTOPLEFT); return; }
+                if (top && right) { m.Result = new IntPtr(NativeMethods.HTTOPRIGHT); return; }
+                if (bottom && left) { m.Result = new IntPtr(NativeMethods.HTBOTTOMLEFT); return; }
+                if (bottom && right) { m.Result = new IntPtr(NativeMethods.HTBOTTOMRIGHT); return; }
+                if (left) { m.Result = new IntPtr(NativeMethods.HTLEFT); return; }
+                if (right) { m.Result = new IntPtr(NativeMethods.HTRIGHT); return; }
+                if (top) { m.Result = new IntPtr(NativeMethods.HTTOP); return; }
+                if (bottom) { m.Result = new IntPtr(NativeMethods.HTBOTTOM); return; }
+                return;
+            }
+            base.WndProc(ref m);
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -318,13 +364,13 @@ namespace SoundCloudDesktop
             _sepRight.BackColor = _activeTheme.BorderColor;
             _sepRight.Margin = new Padding(4, 4, 4, 4);
 
-            _btnLyrics = CreateToolbarButton("Lyrics", 50, "Lyrics (Ctrl+Y) \u2014 Right-click: Lyrics Page");
-            _btnLyrics.Click += delegate { ToggleLyrics(); };
+            _btnLyrics = CreateToolbarButton("Lyrics", 50, "Lyrics Page (Right-click: Mini Panel)");
+            _btnLyrics.Click += delegate { OpenLyricsPage(); };
             _btnLyrics.MouseUp += delegate(object s, MouseEventArgs me)
             {
                 if (me.Button == MouseButtons.Right)
                 {
-                    OpenLyricsPage();
+                    ToggleLyrics();
                 }
             };
 
@@ -340,6 +386,28 @@ namespace SoundCloudDesktop
             _btnSettings = CreateToolbarButton("\u2699", 30, "Settings");
             _btnSettings.Click += OnSettingsButtonClick;
 
+            _sepWinControls = new Panel();
+            _sepWinControls.Width = 1;
+            _sepWinControls.Height = 18;
+            _sepWinControls.BackColor = _activeTheme.BorderColor;
+            _sepWinControls.Margin = new Padding(4, 4, 4, 4);
+
+            _btnWinMin = CreateToolbarButton("\u2014", 30, "Minimize");
+            _btnWinMin.Click += delegate { WindowState = FormWindowState.Minimized; };
+
+            _btnWinMax = CreateToolbarButton("\u25A1", 30, "Maximize / Restore");
+            _btnWinMax.Click += delegate { ToggleMaximizeRestore(); };
+
+            _btnWinClose = CreateToolbarButton("\u2715", 32, "Close");
+            _btnWinClose.FlatAppearance.MouseOverBackColor = Color.FromArgb(232, 17, 35);
+            _btnWinClose.FlatAppearance.MouseDownBackColor = Color.FromArgb(196, 17, 32);
+            _btnWinClose.MouseEnter += delegate { _btnWinClose.ForeColor = Color.White; };
+            _btnWinClose.MouseLeave += delegate
+            {
+                _btnWinClose.ForeColor = (_activeTheme != null) ? _activeTheme.TextPrimary : Color.FromArgb(232, 232, 232);
+            };
+            _btnWinClose.Click += delegate { Close(); };
+
             rightGroup.Controls.Add(_btnPrev);
             rightGroup.Controls.Add(_btnPlayPause);
             rightGroup.Controls.Add(_btnNext);
@@ -349,13 +417,18 @@ namespace SoundCloudDesktop
             rightGroup.Controls.Add(_btnMini);
             rightGroup.Controls.Add(_btnTopMost);
             rightGroup.Controls.Add(_btnSettings);
+            rightGroup.Controls.Add(_sepWinControls);
+            rightGroup.Controls.Add(_btnWinMin);
+            rightGroup.Controls.Add(_btnWinMax);
+            rightGroup.Controls.Add(_btnWinClose);
 
             _toolbarButtons = new Button[]
             {
                 _btnBack, _btnForward, _btnReload,
                 _btnHome, _btnLikes, _btnLibrary, _btnUpload,
                 _btnPrev, _btnPlayPause, _btnNext,
-                _btnLyrics, _btnTheme, _btnMini, _btnTopMost, _btnSettings
+                _btnLyrics, _btnTheme, _btnMini, _btnTopMost, _btnSettings,
+                _btnWinMin, _btnWinMax, _btnWinClose
             };
 
             _lblNowPlaying = new Label();
@@ -370,6 +443,9 @@ namespace SoundCloudDesktop
             _lblNowPlaying.Text = "SoundCloud";
             _lblNowPlaying.Click += OnNowPlayingClick;
             _toolTip.SetToolTip(_lblNowPlaying, "Click to copy current track URL");
+
+            AttachToolbarDragHandlers(_toolbar, false);
+            AttachToolbarDragHandlers(_lblNowPlaying, true);
 
             _toolbar.Controls.Add(_lblNowPlaying);
             _toolbar.Controls.Add(leftGroup);
@@ -434,6 +510,9 @@ namespace SoundCloudDesktop
             _miSettingsFullscreen = new ToolStripMenuItem("Fullscreen (F11)");
             _miSettingsFullscreen.Click += delegate { ToggleFullscreen(); };
 
+            _miSettingsBorderless = new ToolStripMenuItem("Borderless Window (No Titlebar)");
+            _miSettingsBorderless.Click += delegate { ToggleBorderless(); };
+
             _miSettingsTheme = new ToolStripMenuItem("Theme");
             _miSettingsTheme.DropDown.Renderer = renderer;
             PopulateThemeMenuItems(_miSettingsTheme.DropDownItems);
@@ -492,7 +571,15 @@ namespace SoundCloudDesktop
             _miModeTcpSplit.Click += delegate { SetBypassMode("tcp_split"); };
             _miModeOff = new ToolStripMenuItem("Mode: Direct (Off)");
             _miModeOff.Click += delegate { SetBypassMode("off"); };
-            ToolStripMenuItem miCustomProxy = new ToolStripMenuItem("Set Custom Proxy...");
+            _miScopeSoundCloud = new ToolStripMenuItem("Scope: SoundCloud Only (Split)");
+            _miScopeSoundCloud.Click += delegate { SetProxyScope("soundcloud"); };
+            _miScopeAll = new ToolStripMenuItem("Scope: All Traffic");
+            _miScopeAll.Click += delegate { SetProxyScope("all"); };
+            ToolStripMenuItem miAutoProxy = new ToolStripMenuItem("Auto-Detect Local Region Proxy");
+            miAutoProxy.Click += delegate { AutoDetectProxyFromMenu(); };
+            ToolStripMenuItem miCheckRegion = new ToolStripMenuItem("Check Active Region...");
+            miCheckRegion.Click += delegate { CheckRegionFromMenu(); };
+            ToolStripMenuItem miCustomProxy = new ToolStripMenuItem("Set Region / Custom Proxy...");
             miCustomProxy.Click += delegate { ShowCustomProxyDialog(); };
             _miSettingsNetwork.DropDownItems.Add(_miBypassEnabled);
             _miSettingsNetwork.DropDownItems.Add(_miDohEnabled);
@@ -503,6 +590,11 @@ namespace SoundCloudDesktop
             _miSettingsNetwork.DropDownItems.Add(_miModeTcpSplit);
             _miSettingsNetwork.DropDownItems.Add(_miModeOff);
             _miSettingsNetwork.DropDownItems.Add(new ToolStripSeparator());
+            _miSettingsNetwork.DropDownItems.Add(_miScopeSoundCloud);
+            _miSettingsNetwork.DropDownItems.Add(_miScopeAll);
+            _miSettingsNetwork.DropDownItems.Add(new ToolStripSeparator());
+            _miSettingsNetwork.DropDownItems.Add(miAutoProxy);
+            _miSettingsNetwork.DropDownItems.Add(miCheckRegion);
             _miSettingsNetwork.DropDownItems.Add(miCustomProxy);
 
             ToolStripMenuItem miZoomIn = new ToolStripMenuItem("Zoom In (Ctrl++)");
@@ -533,6 +625,7 @@ namespace SoundCloudDesktop
             _settingsMenu.Items.Add(_miSettingsToolbar);
             _settingsMenu.Items.Add(_miSettingsMini);
             _settingsMenu.Items.Add(_miSettingsFullscreen);
+            _settingsMenu.Items.Add(_miSettingsBorderless);
             _settingsMenu.Items.Add(_miSettingsTheme);
             _settingsMenu.Items.Add(new ToolStripSeparator());
             _settingsMenu.Items.Add(_miSettingsTopMost);
@@ -651,7 +744,7 @@ namespace SoundCloudDesktop
 
             try
             {
-                string browserArgs = "--disable-features=CalculateNativeWinOcclusion,IntensiveWakeUpThrottling,UseEcoQoSForBackgroundProcess --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --autoplay-policy=no-user-gesture-required --disable-quic";
+                string browserArgs = "--disable-features=CalculateNativeWinOcclusion,IntensiveWakeUpThrottling,UseEcoQoSForBackgroundProcess,Translate --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --autoplay-policy=no-user-gesture-required --disable-quic";
                 try
                 {
                     _bypassProxy = BypassProxy.Start(BypassConfig.FromSettings(_settings));
@@ -875,6 +968,10 @@ namespace SoundCloudDesktop
                 {
                     BeginInvoke((MethodInvoker)delegate { ShowYandexTokenDialog(); });
                 }
+                else if (string.Equals(msgType, "openRegionSettings", StringComparison.Ordinal))
+                {
+                    BeginInvoke((MethodInvoker)delegate { ShowCustomProxyDialog(); });
+                }
                 else if (string.Equals(msgType, "setLyricsProvider", StringComparison.Ordinal))
                 {
                     string prov = GetString(msg, "provider");
@@ -882,8 +979,7 @@ namespace SoundCloudDesktop
                 }
                 else if (string.Equals(msgType, "lyricsState", StringComparison.Ordinal))
                 {
-                    _isLyricsOpen = GetBool(msg, "open");
-                    UpdateUiState();
+                    SetLyricsState(GetBool(msg, "open"), GetBool(msg, "pageOpen"));
                 }
                 else if (string.Equals(msgType, "nav", StringComparison.Ordinal))
                 {
@@ -1310,8 +1406,7 @@ namespace SoundCloudDesktop
 
         private void NavigateTo(string url)
         {
-            _isLyricsOpen = false;
-            UpdateUiState();
+            SetLyricsState(false, false);
             if (_webReady && _webView != null && _webView.CoreWebView2 != null)
             {
                 _webView.CoreWebView2.Navigate(url);
@@ -1436,12 +1531,13 @@ namespace SoundCloudDesktop
             else
             {
                 _isFullscreen = false;
-                FormBorderStyle = FormBorderStyle.Sizable;
+                ApplyWindowChrome();
                 WindowState = _fsSavedWindowState;
                 if (_fsSavedWindowState == FormWindowState.Normal)
                 {
                     Bounds = _fsSavedBounds;
                 }
+                ApplyWindowChrome();
             }
 
             UpdateUiState();
@@ -1494,7 +1590,127 @@ namespace SoundCloudDesktop
 
         private void OnNowPlayingClick(object sender, EventArgs e)
         {
+            if (_suppressNowPlayingClick)
+            {
+                _suppressNowPlayingClick = false;
+                return;
+            }
             CopyCurrentTrackUrl();
+        }
+
+        private void AttachToolbarDragHandlers(Control ctrl, bool isNowPlaying)
+        {
+            ctrl.MouseDown += delegate(object sender, MouseEventArgs e)
+            {
+                if (e.Button == MouseButtons.Left && _settings.Borderless && !_isFullscreen)
+                {
+                    _dragPending = true;
+                    _dragDownScreen = ctrl.PointToScreen(e.Location);
+                }
+            };
+            ctrl.MouseMove += delegate(object sender, MouseEventArgs e)
+            {
+                if (!_dragPending || e.Button != MouseButtons.Left || !_settings.Borderless || _isFullscreen)
+                {
+                    return;
+                }
+                Point cur = ctrl.PointToScreen(e.Location);
+                if (Math.Abs(cur.X - _dragDownScreen.X) > 4 || Math.Abs(cur.Y - _dragDownScreen.Y) > 4)
+                {
+                    _dragPending = false;
+                    if (isNowPlaying) _suppressNowPlayingClick = true;
+                    if (WindowState == FormWindowState.Maximized)
+                    {
+                        int normW = (_normalBounds.Width >= 420) ? _normalBounds.Width : 1024;
+                        int normH = (_normalBounds.Height >= 140) ? _normalBounds.Height : 720;
+                        WindowState = FormWindowState.Normal;
+                        ApplyWindowChrome();
+                        int nx = Math.Max(0, cur.X - normW / 2);
+                        int ny = Math.Max(0, cur.Y - 16);
+                        Bounds = new Rectangle(nx, ny, normW, normH);
+                    }
+                    NativeMethods.ReleaseCapture();
+                    NativeMethods.SendMessage(Handle, NativeMethods.WM_NCLBUTTONDOWN, new IntPtr(NativeMethods.HTCAPTION), IntPtr.Zero);
+                }
+            };
+            ctrl.MouseUp += delegate
+            {
+                _dragPending = false;
+            };
+            ctrl.DoubleClick += delegate
+            {
+                if (_settings.Borderless && !_isFullscreen && !_isMiniMode)
+                {
+                    if (isNowPlaying) _suppressNowPlayingClick = true;
+                    ToggleMaximizeRestore();
+                }
+            };
+        }
+
+        private void ToggleBorderless()
+        {
+            if (_isFullscreen) return;
+            _settings.Borderless = !_settings.Borderless;
+            _settings.Save();
+            ApplyWindowChrome();
+            UpdateUiState();
+        }
+
+        private void ToggleMaximizeRestore()
+        {
+            if (_isFullscreen || _isMiniMode) return;
+            if (WindowState == FormWindowState.Maximized)
+            {
+                WindowState = FormWindowState.Normal;
+            }
+            else
+            {
+                Screen scr = Screen.FromControl(this);
+                Rectangle wa = scr.WorkingArea;
+                Rectangle sb = scr.Bounds;
+                MaximizedBounds = new Rectangle(wa.X - sb.X, wa.Y - sb.Y, wa.Width, wa.Height);
+                WindowState = FormWindowState.Maximized;
+            }
+            ApplyWindowChrome();
+            UpdateUiState();
+        }
+
+        private void ApplyWindowChrome()
+        {
+            if (_applyingChrome) return;
+            _applyingChrome = true;
+            try
+            {
+                if (_isFullscreen)
+                {
+                    if (MaximizedBounds != Rectangle.Empty) MaximizedBounds = Rectangle.Empty;
+                    if (Padding != Padding.Empty) Padding = Padding.Empty;
+                    if (FormBorderStyle != FormBorderStyle.None) FormBorderStyle = FormBorderStyle.None;
+                    return;
+                }
+
+                if (_settings != null && _settings.Borderless)
+                {
+                    Screen scr = Screen.FromControl(this);
+                    Rectangle wa = scr.WorkingArea;
+                    Rectangle sb = scr.Bounds;
+                    Rectangle targetMax = new Rectangle(wa.X - sb.X, wa.Y - sb.Y, wa.Width, wa.Height);
+                    if (MaximizedBounds != targetMax) MaximizedBounds = targetMax;
+                    if (FormBorderStyle != FormBorderStyle.None) FormBorderStyle = FormBorderStyle.None;
+                    Padding targetPad = (WindowState == FormWindowState.Maximized) ? Padding.Empty : new Padding(4, 0, 4, 4);
+                    if (Padding != targetPad) Padding = targetPad;
+                }
+                else
+                {
+                    if (MaximizedBounds != Rectangle.Empty) MaximizedBounds = Rectangle.Empty;
+                    if (Padding != Padding.Empty) Padding = Padding.Empty;
+                    if (FormBorderStyle != FormBorderStyle.Sizable) FormBorderStyle = FormBorderStyle.Sizable;
+                }
+            }
+            finally
+            {
+                _applyingChrome = false;
+            }
         }
 
         private void CopyCurrentTrackUrl()
@@ -1568,6 +1784,7 @@ namespace SoundCloudDesktop
 
             if (_sepLeft != null) _sepLeft.BackColor = theme.BorderColor;
             if (_sepRight != null) _sepRight.BackColor = theme.BorderColor;
+            if (_sepWinControls != null) _sepWinControls.BackColor = theme.BorderColor;
 
             if (_toolbarButtons != null)
             {
@@ -1581,6 +1798,11 @@ namespace SoundCloudDesktop
                         btn.FlatAppearance.MouseDownBackColor = theme.ButtonDown;
                     }
                 }
+            }
+            if (_btnWinClose != null)
+            {
+                _btnWinClose.FlatAppearance.MouseOverBackColor = Color.FromArgb(232, 17, 35);
+                _btnWinClose.FlatAppearance.MouseDownBackColor = Color.FromArgb(196, 17, 32);
             }
 
             if (_webView != null)
@@ -1644,7 +1866,17 @@ namespace SoundCloudDesktop
 
         private void UpdateUiState()
         {
-            _toolbar.Visible = _settings.ShowToolbar && !_isMiniMode && !_isFullscreen;
+            _toolbar.Visible = _settings.ShowToolbar && !_isMiniMode && !_isFullscreen && !_isLyricsPageOpen;
+
+            bool showWinCtrls = _settings.Borderless && !_isFullscreen && !_isMiniMode;
+            if (_sepWinControls != null) _sepWinControls.Visible = showWinCtrls;
+            if (_btnWinMin != null) _btnWinMin.Visible = showWinCtrls;
+            if (_btnWinMax != null)
+            {
+                _btnWinMax.Visible = showWinCtrls;
+                _btnWinMax.Text = (WindowState == FormWindowState.Maximized) ? "\u2750" : "\u25A1";
+            }
+            if (_btnWinClose != null) _btnWinClose.Visible = showWinCtrls;
 
             _btnPlayPause.ForeColor = _isPlaying ? _activeTheme.AccentColor : _activeTheme.TextPrimary;
             if (_btnLyrics != null) _btnLyrics.ForeColor = _isLyricsOpen ? _activeTheme.AccentColor : _activeTheme.TextPrimary;
@@ -1659,6 +1891,7 @@ namespace SoundCloudDesktop
             if (_miSettingsToolbar != null) _miSettingsToolbar.Checked = _settings.ShowToolbar;
             if (_miSettingsMini != null) _miSettingsMini.Checked = _isMiniMode;
             if (_miSettingsFullscreen != null) _miSettingsFullscreen.Checked = _isFullscreen;
+            if (_miSettingsBorderless != null) _miSettingsBorderless.Checked = _settings.Borderless;
             if (_miSettingsTopMost != null) _miSettingsTopMost.Checked = _settings.AlwaysOnTop;
             if (_miSettingsCleanMode != null) _miSettingsCleanMode.Checked = (_settings.BlockAds || _settings.HideUpsellBanners);
             if (_miSettingsCloseToTray != null) _miSettingsCloseToTray.Checked = _settings.CloseToTray;
@@ -1683,6 +1916,9 @@ namespace SoundCloudDesktop
             if (_miModeTlsMulti != null) _miModeTlsMulti.Checked = (bypassMode == "tls_multi");
             if (_miModeTcpSplit != null) _miModeTcpSplit.Checked = (bypassMode == "tcp_split");
             if (_miModeOff != null) _miModeOff.Checked = (bypassMode == "off");
+            string proxyScope = AppSettings.NormalizeProxyScope(_settings.ProxyScope);
+            if (_miScopeSoundCloud != null) _miScopeSoundCloud.Checked = (proxyScope == "soundcloud");
+            if (_miScopeAll != null) _miScopeAll.Checked = (proxyScope == "all");
         }
 
         private void UpdateBypassConfig()
@@ -1717,40 +1953,221 @@ namespace SoundCloudDesktop
             UpdateUiState();
         }
 
+        private void SetProxyScope(string scope)
+        {
+            _settings.ProxyScope = AppSettings.NormalizeProxyScope(scope);
+            _settings.Save();
+            UpdateBypassConfig();
+            UpdateUiState();
+        }
+
+        private void AutoDetectProxyFromMenu()
+        {
+            int excludePort = (_bypassProxy != null) ? _bypassProxy.Port : -1;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                BypassProxy.DetectedLocalProxy found = BypassProxy.AutoDetectLocalProxy(excludePort);
+                if (IsDisposed) return;
+                BeginInvoke((MethodInvoker)delegate
+                {
+                    if (IsDisposed) return;
+                    if (found != null)
+                    {
+                        _settings.CustomProxy = found.Url;
+                        _settings.ProxyScope = "soundcloud";
+                        _settings.Save();
+                        UpdateBypassConfig();
+                        UpdateUiState();
+                        MessageBox.Show(this,
+                            "Detected: " + found.Label + "\nApplied proxy: " + found.Url + "\nScope: SoundCloud Only",
+                            "Auto-Detect Region Proxy",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Information);
+                    }
+                    else
+                    {
+                        MessageBox.Show(this,
+                            "No local WARP / V2Ray / Hiddify / Nekoray / Clash / Tor proxy found on loopback ports.\nUse 'Set Region / Custom Proxy...' to enter one manually.",
+                            "Auto-Detect Region Proxy",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Information);
+                    }
+                });
+            });
+        }
+
+        private void CheckRegionFromMenu()
+        {
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                BypassProxy.RegionCheckResult res = BypassProxy.CheckExitRegion(null);
+                if (IsDisposed) return;
+                BeginInvoke((MethodInvoker)delegate
+                {
+                    if (IsDisposed) return;
+                    string modeLabel = string.IsNullOrEmpty(_settings.CustomProxy)
+                        ? ("Direct / Anti-DPI (" + BypassConfig.NormalizeMode(_settings.DpiBypassMode) + ")")
+                        : ("Proxy (" + AppSettings.NormalizeProxyScope(_settings.ProxyScope) + "): " + _settings.CustomProxy);
+                    string msg = res.Ok
+                        ? ("Exit Region: " + res.Country + "\nExit IP: " + res.Ip + "\nRoute: " + modeLabel)
+                        : ("Region check failed: " + res.Error + "\nRoute: " + modeLabel);
+                    MessageBox.Show(this, msg, "Active Region Status", MessageBoxButtons.OK,
+                        res.Ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+                });
+            });
+        }
+
         private void ShowCustomProxyDialog()
         {
+            string origProxy = _settings.CustomProxy;
+            string origScope = _settings.ProxyScope;
             using (Form dlg = new Form())
             {
-                dlg.Text = "Custom Upstream Proxy";
+                dlg.Text = "Region & Upstream Proxy";
                 dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
                 dlg.MaximizeBox = false;
                 dlg.MinimizeBox = false;
                 dlg.StartPosition = FormStartPosition.CenterParent;
-                dlg.ClientSize = new Size(420, 140);
+                dlg.ClientSize = new Size(460, 232);
                 dlg.BackColor = _activeTheme.ToolbarBg;
                 dlg.ForeColor = _activeTheme.TextPrimary;
 
                 Label lbl = new Label();
-                lbl.Text = "Optional http:// or socks5:// proxy URL (leave empty to disable):";
+                lbl.Text = "Upstream proxy (http://, https://, socks5://, socks5h://) for geo-locked tracks:";
                 lbl.AutoSize = false;
-                lbl.Bounds = new Rectangle(14, 14, 392, 20);
+                lbl.Bounds = new Rectangle(14, 14, 432, 20);
                 lbl.ForeColor = _activeTheme.TextPrimary;
 
                 TextBox tb = new TextBox();
-                tb.Bounds = new Rectangle(14, 42, 392, 24);
+                tb.Bounds = new Rectangle(14, 40, 432, 24);
                 tb.Text = _settings.CustomProxy ?? "";
                 tb.BackColor = _activeTheme.BodyBg;
                 tb.ForeColor = _activeTheme.TextPrimary;
 
+                Label lblScope = new Label();
+                lblScope.Text = "Routing Scope:";
+                lblScope.AutoSize = false;
+                lblScope.Bounds = new Rectangle(14, 76, 110, 22);
+                lblScope.ForeColor = _activeTheme.TextPrimary;
+
+                RadioButton rbSc = new RadioButton();
+                rbSc.Text = "SoundCloud Only (Split)";
+                rbSc.Bounds = new Rectangle(130, 74, 175, 24);
+                rbSc.ForeColor = _activeTheme.TextPrimary;
+
+                RadioButton rbAll = new RadioButton();
+                rbAll.Text = "All Traffic";
+                rbAll.Bounds = new Rectangle(312, 74, 130, 24);
+                rbAll.ForeColor = _activeTheme.TextPrimary;
+
+                if (AppSettings.NormalizeProxyScope(_settings.ProxyScope) == "all")
+                {
+                    rbAll.Checked = true;
+                }
+                else
+                {
+                    rbSc.Checked = true;
+                }
+
+                Label lblStatus = new Label();
+                lblStatus.Text = "Tip: Auto-Detect scans WARP (40000), v2rayN/Hiddify (10808/10809), Clash (7890), Tor (9050).";
+                lblStatus.AutoSize = false;
+                lblStatus.Bounds = new Rectangle(14, 108, 432, 36);
+                lblStatus.ForeColor = _activeTheme.TextMuted;
+
+                Button btnAuto = new Button();
+                btnAuto.Text = "Auto-Detect";
+                btnAuto.Bounds = new Rectangle(14, 152, 98, 28);
+                btnAuto.FlatStyle = FlatStyle.Flat;
+                btnAuto.Click += delegate
+                {
+                    btnAuto.Enabled = false;
+                    lblStatus.Text = "Scanning local proxy ports...";
+                    int excludePort = (_bypassProxy != null) ? _bypassProxy.Port : -1;
+                    ThreadPool.QueueUserWorkItem(delegate
+                    {
+                        BypassProxy.DetectedLocalProxy found = BypassProxy.AutoDetectLocalProxy(excludePort);
+                        if (dlg.IsDisposed) return;
+                        try
+                        {
+                            dlg.BeginInvoke((MethodInvoker)delegate
+                            {
+                                if (dlg.IsDisposed) return;
+                                btnAuto.Enabled = true;
+                                if (found != null)
+                                {
+                                    tb.Text = found.Url;
+                                    rbSc.Checked = true;
+                                    lblStatus.Text = "Detected " + found.Label + " -> " + found.Url;
+                                }
+                                else
+                                {
+                                    lblStatus.Text = "No local proxy detected on common ports.";
+                                }
+                            });
+                        }
+                        catch
+                        {
+                        }
+                    });
+                };
+
+                Button btnTest = new Button();
+                btnTest.Text = "Test Region";
+                btnTest.Bounds = new Rectangle(120, 152, 98, 28);
+                btnTest.FlatStyle = FlatStyle.Flat;
+                btnTest.Click += delegate
+                {
+                    string candidate = (tb.Text ?? "").Trim();
+                    if (!string.IsNullOrEmpty(candidate))
+                    {
+                        BypassProxy.ParsedProxyUrl parsed;
+                        string err;
+                        if (!BypassProxy.TryParseCustomProxyUrl(candidate, out parsed, out err))
+                        {
+                            lblStatus.Text = "Invalid proxy URL: " + err;
+                            return;
+                        }
+                    }
+                    _settings.CustomProxy = candidate;
+                    _settings.ProxyScope = rbAll.Checked ? "all" : "soundcloud";
+                    UpdateBypassConfig();
+                    btnTest.Enabled = false;
+                    lblStatus.Text = "Checking exit region via 1.1.1.1/cdn-cgi/trace...";
+                    ThreadPool.QueueUserWorkItem(delegate
+                    {
+                        BypassProxy.RegionCheckResult res = BypassProxy.CheckExitRegion(null);
+                        if (dlg.IsDisposed) return;
+                        try
+                        {
+                            dlg.BeginInvoke((MethodInvoker)delegate
+                            {
+                                if (dlg.IsDisposed) return;
+                                btnTest.Enabled = true;
+                                lblStatus.Text = res.Ok
+                                    ? ("Active Exit Region: " + res.Country + " (IP: " + res.Ip + ")")
+                                    : ("Region check failed: " + res.Error);
+                            });
+                        }
+                        catch
+                        {
+                        }
+                    });
+                };
+
                 Button btnClear = new Button();
                 btnClear.Text = "Clear";
-                btnClear.Bounds = new Rectangle(14, 86, 80, 30);
+                btnClear.Bounds = new Rectangle(14, 188, 80, 30);
                 btnClear.FlatStyle = FlatStyle.Flat;
-                btnClear.Click += delegate { tb.Text = ""; };
+                btnClear.Click += delegate
+                {
+                    tb.Text = "";
+                    lblStatus.Text = "Custom proxy cleared (Direct + Anti-DPI mode).";
+                };
 
                 Button btnOk = new Button();
                 btnOk.Text = "Save";
-                btnOk.Bounds = new Rectangle(236, 86, 80, 30);
+                btnOk.Bounds = new Rectangle(276, 188, 80, 30);
                 btnOk.FlatStyle = FlatStyle.Flat;
                 btnOk.Click += delegate
                 {
@@ -1761,7 +2178,7 @@ namespace SoundCloudDesktop
                         string err;
                         if (!BypassProxy.TryParseCustomProxyUrl(candidate, out parsed, out err))
                         {
-                            MessageBox.Show(dlg, err, "Custom Upstream Proxy", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            MessageBox.Show(dlg, err, "Region & Upstream Proxy", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                             return;
                         }
                     }
@@ -1772,11 +2189,17 @@ namespace SoundCloudDesktop
                 Button btnCancel = new Button();
                 btnCancel.Text = "Cancel";
                 btnCancel.DialogResult = DialogResult.Cancel;
-                btnCancel.Bounds = new Rectangle(326, 86, 80, 30);
+                btnCancel.Bounds = new Rectangle(366, 188, 80, 30);
                 btnCancel.FlatStyle = FlatStyle.Flat;
 
                 dlg.Controls.Add(lbl);
                 dlg.Controls.Add(tb);
+                dlg.Controls.Add(lblScope);
+                dlg.Controls.Add(rbSc);
+                dlg.Controls.Add(rbAll);
+                dlg.Controls.Add(lblStatus);
+                dlg.Controls.Add(btnAuto);
+                dlg.Controls.Add(btnTest);
                 dlg.Controls.Add(btnClear);
                 dlg.Controls.Add(btnOk);
                 dlg.Controls.Add(btnCancel);
@@ -1786,9 +2209,16 @@ namespace SoundCloudDesktop
                 if (dlg.ShowDialog(this) == DialogResult.OK)
                 {
                     _settings.CustomProxy = (tb.Text ?? "").Trim();
+                    _settings.ProxyScope = rbAll.Checked ? "all" : "soundcloud";
                     _settings.Save();
                     UpdateBypassConfig();
                     UpdateUiState();
+                }
+                else
+                {
+                    _settings.CustomProxy = origProxy;
+                    _settings.ProxyScope = origScope;
+                    UpdateBypassConfig();
                 }
             }
         }
@@ -1799,6 +2229,13 @@ namespace SoundCloudDesktop
             _settings.Save();
             UpdateUiState();
             ApplyPageModes();
+        }
+
+        private void SetLyricsState(bool open, bool pageOpen)
+        {
+            _isLyricsOpen = open;
+            _isLyricsPageOpen = pageOpen;
+            UpdateUiState();
         }
 
         private void ToggleLyrics()
@@ -1974,6 +2411,11 @@ namespace SoundCloudDesktop
         private void OnMainFormResize(object sender, EventArgs e)
         {
             CaptureNormalBounds();
+            ApplyWindowChrome();
+            if (_btnWinMax != null)
+            {
+                _btnWinMax.Text = (WindowState == FormWindowState.Maximized) ? "\u2750" : "\u25A1";
+            }
         }
 
         private void CaptureNormalBounds()
