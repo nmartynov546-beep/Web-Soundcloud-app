@@ -229,6 +229,391 @@ namespace SoundCloudDesktop
             return max >= 2 ? kind : ScriptKind.None;
         }
 
+        private static bool HasWordSyncEntry(Dictionary<string, object> d)
+        {
+            if (d == null) return false;
+            try
+            {
+                if (d.ContainsKey("hasWordSync") && d["hasWordSync"] != null && Convert.ToBoolean(d["hasWordSync"]))
+                {
+                    string lf = d.ContainsKey("lyricsfile") ? d["lyricsfile"] as string : null;
+                    if (!string.IsNullOrWhiteSpace(lf)) return true;
+                }
+            }
+            catch { }
+            string synced = d.ContainsKey("syncedLyrics") ? d["syncedLyrics"] as string : null;
+            return !string.IsNullOrEmpty(synced) && synced.IndexOf('<') >= 0 && synced.IndexOf('>') >= 0;
+        }
+
+        private static string FmtLrcMs(long ms)
+        {
+            if (ms < 0) ms = 0;
+            long mins = ms / 60000L;
+            long rem = ms % 60000L;
+            long secs = rem / 1000L;
+            long millis = rem % 1000L;
+            return mins.ToString("00", CultureInfo.InvariantCulture) + ":"
+                + secs.ToString("00", CultureInfo.InvariantCulture) + "."
+                + millis.ToString("000", CultureInfo.InvariantCulture);
+        }
+
+        private static string ParseYamlScalar(string raw)
+        {
+            if (raw == null) return "";
+            string s = raw.Trim();
+            if (s.Length >= 2 && s[0] == '\'' && s[s.Length - 1] == '\'')
+            {
+                return s.Substring(1, s.Length - 2).Replace("''", "'");
+            }
+            if (s.Length >= 2 && s[0] == '"' && s[s.Length - 1] == '"')
+            {
+                return s.Substring(1, s.Length - 2).Replace("\\\"", "\"").Replace("\\\\", "\\");
+            }
+            return s;
+        }
+
+        private sealed class YamlWordEntry
+        {
+            public string Text = "";
+            public long? StartMs;
+            public long? EndMs;
+        }
+
+        private sealed class YamlLineEntry
+        {
+            public string Text = "";
+            public long? StartMs;
+            public long? EndMs;
+            public List<YamlWordEntry> Words = new List<YamlWordEntry>();
+        }
+
+        public static string ParseLyricsFileToElrc(string yaml)
+        {
+            if (string.IsNullOrWhiteSpace(yaml)) return null;
+            string[] rawLines = yaml.Split(new char[] { '\n' });
+            bool inLines = false;
+            int linesIndent = 0;
+            int? lineItemIndent = null;
+            bool inWords = false;
+            YamlLineEntry curLine = null;
+            YamlWordEntry curWord = null;
+            var parsedLines = new List<YamlLineEntry>();
+
+            for (int i = 0; i < rawLines.Length; i++)
+            {
+                string noCr = rawLines[i].TrimEnd('\r');
+                string trimmed = noCr.Trim();
+                if (trimmed.Length == 0 || trimmed[0] == '#') continue;
+                int indent = noCr.Length - noCr.TrimStart().Length;
+
+                if (!inLines)
+                {
+                    if (trimmed == "lines:" || trimmed.StartsWith("lines:", StringComparison.Ordinal))
+                    {
+                        inLines = true;
+                        linesIndent = indent;
+                    }
+                    continue;
+                }
+
+                if (indent <= linesIndent && !trimmed.StartsWith("-", StringComparison.Ordinal))
+                {
+                    break;
+                }
+
+                if (trimmed.StartsWith("-", StringComparison.Ordinal))
+                {
+                    string afterDash = trimmed.Substring(1).TrimStart();
+                    bool isNewLine = !inWords || (lineItemIndent.HasValue && indent <= lineItemIndent.Value);
+                    if (isNewLine)
+                    {
+                        if (!lineItemIndent.HasValue) lineItemIndent = indent;
+                        if (curLine != null)
+                        {
+                            if (curWord != null) { curLine.Words.Add(curWord); curWord = null; }
+                            parsedLines.Add(curLine);
+                        }
+                        inWords = false;
+                        curLine = new YamlLineEntry();
+                        if (afterDash.StartsWith("text:", StringComparison.Ordinal))
+                        {
+                            curLine.Text = ParseYamlScalar(afterDash.Substring(5));
+                        }
+                    }
+                    else if (curLine != null)
+                    {
+                        if (curWord != null) curLine.Words.Add(curWord);
+                        curWord = new YamlWordEntry();
+                        if (afterDash.StartsWith("text:", StringComparison.Ordinal))
+                        {
+                            curWord.Text = ParseYamlScalar(afterDash.Substring(5));
+                        }
+                    }
+                    continue;
+                }
+
+                int colonIdx = trimmed.IndexOf(':');
+                if (colonIdx <= 0) continue;
+                string k = trimmed.Substring(0, colonIdx).Trim();
+                string v = trimmed.Substring(colonIdx + 1);
+                string vTrim = v.Trim();
+                long parsedMs;
+
+                if (inWords && curWord != null)
+                {
+                    if (k == "text") curWord.Text = ParseYamlScalar(v);
+                    else if (k == "start_ms" && long.TryParse(vTrim, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedMs)) curWord.StartMs = parsedMs;
+                    else if (k == "end_ms" && long.TryParse(vTrim, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedMs)) curWord.EndMs = parsedMs;
+                    continue;
+                }
+                if (curLine != null)
+                {
+                    if (k == "text") curLine.Text = ParseYamlScalar(v);
+                    else if (k == "start_ms" && long.TryParse(vTrim, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedMs)) curLine.StartMs = parsedMs;
+                    else if (k == "end_ms" && long.TryParse(vTrim, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedMs)) curLine.EndMs = parsedMs;
+                    else if (k == "words") inWords = true;
+                }
+            }
+            if (curLine != null)
+            {
+                if (curWord != null) curLine.Words.Add(curWord);
+                parsedLines.Add(curLine);
+            }
+
+            var outLines = new List<string>();
+            bool hasAnyWordTag = false;
+            for (int li = 0; li < parsedLines.Count; li++)
+            {
+                YamlLineEntry line = parsedLines[li];
+                var timedWords = new List<YamlWordEntry>();
+                for (int wi = 0; wi < line.Words.Count; wi++)
+                {
+                    YamlWordEntry w = line.Words[wi];
+                    if (w.StartMs.HasValue && !string.IsNullOrWhiteSpace(w.Text))
+                    {
+                        timedWords.Add(w);
+                    }
+                }
+                long? lineStart = line.StartMs.HasValue
+                    ? line.StartMs
+                    : (timedWords.Count > 0 ? timedWords[0].StartMs : (long?)null);
+                if (!lineStart.HasValue) continue;
+
+                if (timedWords.Count > 0)
+                {
+                    hasAnyWordTag = true;
+                    var sb = new StringBuilder();
+                    sb.Append('[').Append(FmtLrcMs(lineStart.Value)).Append(']');
+                    long lastWs = lineStart.Value;
+                    long? lastEnd = null;
+                    for (int wi = 0; wi < timedWords.Count; wi++)
+                    {
+                        YamlWordEntry w = timedWords[wi];
+                        lastWs = w.StartMs.Value;
+                        lastEnd = w.EndMs;
+                        sb.Append('<').Append(FmtLrcMs(w.StartMs.Value)).Append('>');
+                        if (wi + 1 < timedWords.Count)
+                        {
+                            sb.Append(w.Text);
+                            if (!char.IsWhiteSpace(w.Text[w.Text.Length - 1])) sb.Append(' ');
+                        }
+                        else
+                        {
+                            sb.Append(w.Text.TrimEnd());
+                        }
+                    }
+                    long? endMs = line.EndMs.HasValue ? line.EndMs : lastEnd;
+                    if (endMs.HasValue && endMs.Value > lastWs)
+                    {
+                        sb.Append('<').Append(FmtLrcMs(endMs.Value)).Append('>');
+                    }
+                    outLines.Add(sb.ToString());
+                }
+                else if (!string.IsNullOrWhiteSpace(line.Text))
+                {
+                    outLines.Add("[" + FmtLrcMs(lineStart.Value) + "]" + line.Text.Trim());
+                }
+            }
+
+            return (outLines.Count > 0 && hasAnyWordTag) ? string.Join("\n", outLines.ToArray()) : null;
+        }
+
+        private static string XmlUnescape(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            return s.Replace("&amp;", "&").Replace("&lt;", "<").Replace("&gt;", ">")
+                .Replace("&quot;", "\"").Replace("&apos;", "'").Replace("&#39;", "'");
+        }
+
+        private static string ExtractXmlAttr(string attrs, string key)
+        {
+            if (string.IsNullOrEmpty(attrs)) return null;
+            Match m = Regex.Match(attrs, @"(?:^|\s)" + Regex.Escape(key) + @"\s*=\s*(['""])(.*?)\1");
+            return m.Success ? XmlUnescape(m.Groups[2].Value) : null;
+        }
+
+        private static long? ParseTtmlTime(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return null;
+            string t = raw.Trim().TrimEnd('s').Trim();
+            if (t.Length == 0) return null;
+            string[] parts = t.Split(':');
+            double totalSec;
+            double p0, p1, p2;
+            if (parts.Length == 1)
+            {
+                if (!double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out p0)) return null;
+                totalSec = p0;
+            }
+            else if (parts.Length == 2)
+            {
+                if (!double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out p0)
+                    || !double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out p1)) return null;
+                totalSec = p0 * 60.0 + p1;
+            }
+            else if (parts.Length == 3)
+            {
+                if (!double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out p0)
+                    || !double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out p1)
+                    || !double.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out p2)) return null;
+                totalSec = p0 * 3600.0 + p1 * 60.0 + p2;
+            }
+            else return null;
+            if (double.IsNaN(totalSec) || double.IsInfinity(totalSec) || totalSec < 0) return null;
+            return (long)Math.Round(totalSec * 1000.0);
+        }
+
+        private sealed class TtmlSpanEntry
+        {
+            public long BeginMs;
+            public long? EndMs;
+            public string Text;
+            public bool TrailingSpace;
+        }
+
+        public static string ParseTtmlToElrc(string ttml)
+        {
+            if (string.IsNullOrWhiteSpace(ttml)) return null;
+            var outLines = new List<string>();
+            bool hasWordSpans = false;
+            MatchCollection pMatches = Regex.Matches(ttml, @"<p(?:\s+([^>]*))?>([\s\S]*?)</p>", RegexOptions.IgnoreCase);
+            foreach (Match pm in pMatches)
+            {
+                string pAttrs = pm.Groups[1].Value;
+                string inner = pm.Groups[2].Value;
+                long? pBegin = ParseTtmlTime(ExtractXmlAttr(pAttrs, "begin"));
+                long? pEnd = ParseTtmlTime(ExtractXmlAttr(pAttrs, "end"));
+
+                var spans = new List<TtmlSpanEntry>();
+                int sc = 0;
+                MatchCollection spMatches = Regex.Matches(inner, @"<span\s+([^>]*)>([\s\S]*?)</span>", RegexOptions.IgnoreCase);
+                foreach (Match sm in spMatches)
+                {
+                    string between = inner.Substring(sc, sm.Index - sc);
+                    if (spans.Count > 0 && !string.IsNullOrEmpty(between))
+                    {
+                        for (int bi = 0; bi < between.Length; bi++)
+                        {
+                            if (char.IsWhiteSpace(between[bi])) { spans[spans.Count - 1].TrailingSpace = true; break; }
+                        }
+                    }
+                    sc = sm.Index + sm.Length;
+                    string spAttrs = sm.Groups[1].Value;
+                    if (spAttrs.IndexOf("x-bg", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                    long? sBegin = ParseTtmlTime(ExtractXmlAttr(spAttrs, "begin"));
+                    if (!sBegin.HasValue) continue;
+                    long? sEnd = ParseTtmlTime(ExtractXmlAttr(spAttrs, "end"));
+                    string rawText = XmlUnescape(Regex.Replace(sm.Groups[2].Value, @"<[^>]+>", ""));
+                    if (string.IsNullOrWhiteSpace(rawText))
+                    {
+                        if (spans.Count > 0) spans[spans.Count - 1].TrailingSpace = true;
+                        continue;
+                    }
+                    bool tailSp = char.IsWhiteSpace(rawText[rawText.Length - 1]);
+                    spans.Add(new TtmlSpanEntry { BeginMs = sBegin.Value, EndMs = sEnd, Text = rawText.TrimStart(), TrailingSpace = tailSp });
+                }
+
+                if (spans.Count >= 2)
+                {
+                    hasWordSpans = true;
+                    long lineStart = pBegin.HasValue ? pBegin.Value : spans[0].BeginMs;
+                    var sb = new StringBuilder();
+                    sb.Append('[').Append(FmtLrcMs(lineStart)).Append(']');
+                    long lastStart = lineStart;
+                    long? lastEnd = null;
+                    for (int si = 0; si < spans.Count; si++)
+                    {
+                        TtmlSpanEntry sp = spans[si];
+                        lastStart = sp.BeginMs;
+                        lastEnd = sp.EndMs;
+                        sb.Append('<').Append(FmtLrcMs(sp.BeginMs)).Append('>');
+                        string core = sp.Text.TrimEnd();
+                        sb.Append(core);
+                        if (si + 1 < spans.Count && (sp.TrailingSpace || !core.EndsWith("-", StringComparison.Ordinal)))
+                        {
+                            sb.Append(' ');
+                        }
+                    }
+                    long? endMs = pEnd.HasValue ? pEnd : lastEnd;
+                    if (endMs.HasValue && endMs.Value > lastStart)
+                    {
+                        sb.Append('<').Append(FmtLrcMs(endMs.Value)).Append('>');
+                    }
+                    outLines.Add(sb.ToString());
+                }
+                else if (pBegin.HasValue)
+                {
+                    string plainLine = XmlUnescape(Regex.Replace(inner, @"<[^>]+>", "")).Trim();
+                    if (!string.IsNullOrEmpty(plainLine))
+                    {
+                        string lineStr = "[" + FmtLrcMs(pBegin.Value) + "]" + plainLine;
+                        if (pEnd.HasValue && pEnd.Value > pBegin.Value)
+                        {
+                            lineStr += "<" + FmtLrcMs(pEnd.Value) + ">";
+                        }
+                        outLines.Add(lineStr);
+                    }
+                }
+            }
+
+            return (outLines.Count > 0 && hasWordSpans) ? string.Join("\n", outLines.ToArray()) : null;
+        }
+
+        private static string FetchBoiduTtml(string artist, string title)
+        {
+            if (string.IsNullOrWhiteSpace(artist) || string.IsNullOrWhiteSpace(title)) return null;
+            try
+            {
+                ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
+                string url = "https://lyrics-api.boidu.dev/getLyrics?a=" + Uri.EscapeDataString(artist.Trim())
+                    + "&s=" + Uri.EscapeDataString(title.Trim());
+                var req = (HttpWebRequest)WebRequest.Create(url);
+                req.Method = "GET";
+                req.UserAgent = "SoundCloudDesktop/1.0";
+                req.Timeout = 6000;
+                req.ReadWriteTimeout = 6000;
+                if (BypassProxy.IsBypassEnabled && !string.IsNullOrEmpty(BypassProxy.ActiveProxyUrl))
+                {
+                    req.Proxy = new WebProxy(BypassProxy.ActiveProxyUrl);
+                }
+                using (var resp = (HttpWebResponse)req.GetResponse())
+                {
+                    if (resp.StatusCode != HttpStatusCode.OK) return null;
+                    using (var sr = new System.IO.StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                    {
+                        string json = sr.ReadToEnd();
+                        var root = LyricsQueryHelper.Json.DeserializeObject(json) as Dictionary<string, object>;
+                        string ttml = (root != null && root.ContainsKey("ttml")) ? root["ttml"] as string : null;
+                        return ParseTtmlToElrc(ttml);
+                    }
+                }
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         private static double ScoreEntry(Dictionary<string, object> d, string reqArtist, string reqTitle, double duration)
         {
             if (d == null) return double.NegativeInfinity;
@@ -239,6 +624,7 @@ namespace SoundCloudDesktop
             if (!hasSynced && !hasPlain) return double.NegativeInfinity;
 
             double sc = hasSynced ? 100.0 : 50.0;
+            if (HasWordSyncEntry(d)) sc += 250.0;
 
             if (duration > 0 && d.ContainsKey("duration") && d["duration"] != null)
             {
@@ -333,6 +719,8 @@ namespace SoundCloudDesktop
         {
             var cands = LyricsQueryHelper.BuildCandidates(artist, title);
             Dictionary<string, object> r = null;
+            string usedArtist = artist;
+            string usedTitle = title;
 
             foreach (var c in cands)
             {
@@ -343,8 +731,20 @@ namespace SoundCloudDesktop
                 {
                     r = TryEndpoint("https://lrclib.net/api/get?artist_name=" + Uri.EscapeDataString(c[0]) + "&track_name=" + Uri.EscapeDataString(c[1]), false, c[0], c[1], duration);
                 }
+                if (r != null && !HasWordSyncEntry(r) && !string.IsNullOrEmpty(c[0]) && !string.IsNullOrEmpty(c[1]))
+                {
+                    var searchCand = TryEndpoint(
+                        "https://lrclib.net/api/search?track_name=" + Uri.EscapeDataString(c[1]) + "&artist_name=" + Uri.EscapeDataString(c[0]),
+                        true, c[0], c[1], duration);
+                    if (searchCand != null && ScoreEntry(searchCand, c[0], c[1], duration) > ScoreEntry(r, c[0], c[1], duration))
+                    {
+                        r = searchCand;
+                    }
+                }
                 if (r != null && ((r.ContainsKey("syncedLyrics") && r["syncedLyrics"] != null) || (r.ContainsKey("plainLyrics") && r["plainLyrics"] != null)))
                 {
+                    usedArtist = c[0];
+                    usedTitle = c[1];
                     break;
                 }
                 r = null;
@@ -356,15 +756,52 @@ namespace SoundCloudDesktop
                 {
                     string q = string.IsNullOrEmpty(c[0]) ? c[1] : (c[0] + " " + c[1]);
                     r = TryEndpoint("https://lrclib.net/api/search?q=" + Uri.EscapeDataString(q), true, c[0], c[1], duration);
-                    if (r != null) break;
+                    if (r != null) { usedArtist = c[0]; usedTitle = c[1]; break; }
                     r = TryEndpoint("https://lrclib.net/api/search?track_name=" + Uri.EscapeDataString(c[1]), true, c[0], c[1], duration);
-                    if (r != null) break;
+                    if (r != null) { usedArtist = c[0]; usedTitle = c[1]; break; }
                 }
             }
 
-            if (r == null) return null;
-            string synced = r.ContainsKey("syncedLyrics") ? r["syncedLyrics"] as string : null;
-            string plain = r.ContainsKey("plainLyrics") ? r["plainLyrics"] as string : null;
+            string synced = r != null && r.ContainsKey("syncedLyrics") ? r["syncedLyrics"] as string : null;
+            string plain = r != null && r.ContainsKey("plainLyrics") ? r["plainLyrics"] as string : null;
+            string sourceName = DisplayName;
+
+            if (r != null)
+            {
+                bool hasWs = false;
+                try { hasWs = r.ContainsKey("hasWordSync") && r["hasWordSync"] != null && Convert.ToBoolean(r["hasWordSync"]); } catch { }
+                if (hasWs)
+                {
+                    string lf = r.ContainsKey("lyricsfile") ? r["lyricsfile"] as string : null;
+                    string elrc = ParseLyricsFileToElrc(lf);
+                    if (!string.IsNullOrWhiteSpace(elrc))
+                    {
+                        synced = elrc;
+                        sourceName = "LRCLIB WordSync";
+                    }
+                }
+                if (sourceName == DisplayName && !string.IsNullOrEmpty(synced) && synced.IndexOf('<') >= 0 && synced.IndexOf('>') >= 0)
+                {
+                    sourceName = "LRCLIB WordSync";
+                }
+            }
+
+            if (sourceName != "LRCLIB WordSync" && !string.IsNullOrWhiteSpace(usedArtist) && !string.IsNullOrWhiteSpace(usedTitle))
+            {
+                string ttmlElrc = FetchBoiduTtml(usedArtist, usedTitle);
+                if (!string.IsNullOrWhiteSpace(ttmlElrc))
+                {
+                    ScriptKind reqScript = DetectDominantScript((usedArtist ?? "") + " " + (usedTitle ?? ""));
+                    string cleanTtml = Regex.Replace(ttmlElrc, @"[\[<]\d+:\d+(?:[.:]\d+)?[\]>]", " ");
+                    ScriptKind ttmlScript = DetectDominantScript(cleanTtml);
+                    if (reqScript == ScriptKind.None || ttmlScript == ScriptKind.None || reqScript == ttmlScript)
+                    {
+                        synced = ttmlElrc;
+                        sourceName = "Apple TTML";
+                    }
+                }
+            }
+
             if (string.IsNullOrWhiteSpace(synced) && string.IsNullOrWhiteSpace(plain)) return null;
 
             return new LyricsResult
@@ -372,7 +809,7 @@ namespace SoundCloudDesktop
                 Found = true,
                 Synced = string.IsNullOrWhiteSpace(synced) ? null : synced,
                 Plain = string.IsNullOrWhiteSpace(plain) ? null : plain,
-                Source = DisplayName
+                Source = sourceName
             };
         }
     }
@@ -605,22 +1042,86 @@ namespace SoundCloudDesktop
     if (window.__scLyrics) return;
     var savedOffset = 0;
     try { savedOffset = Math.max(-10, Math.min(10, Math.round((parseFloat(localStorage.getItem('aw_lyrics_offset') || '0') || 0) * 10) / 10)); } catch (_) {}
-    var S = { on: false, pageOn: false, key: '', autoKey: '', manual: null, source: '', lines: null, plain: null, state: 'idle', idx: -2, wIdx: -2, base: 0, t0: 0, pausedDt: 0, lastTxt: '', lastPos: 0, justSeeked: false, playing: false, lastToggle: 0, raf: 0, searchOpen: false, lastArt: '', syncOffset: savedOffset, activeAudio: null, audioEls: [], timeObs: null, timeObsEl: null, popKey: '', lastPopPlay: null, mil50: false, mil85: false, lastPopIdx: -1, lastPopTs: 0, lastFlipBucket: -1, vibeMode: 0, uiPlaying: null, uiClock: '', uiTitle: '', uiArtist: '', uiIslT: '', uiEl: '', uiRm: '', uiPct: -1, uiSeekPct: '' };
+    var S = { on: false, pageOn: false, key: '', autoKey: '', manual: null, source: '', lines: null, plain: null, hasWordSync: false, state: 'idle', idx: -2, wIdx: -2, base: 0, t0: 0, pausedDt: 0, lastTxt: '', lastPos: 0, justSeeked: false, playing: false, lastToggle: 0, raf: 0, searchOpen: false, lastArt: '', syncOffset: savedOffset, activeAudio: null, audioEls: [], msState: null, timeObs: null, timeObsEl: null, popKey: '', lastPopPlay: null, mil50: false, mil85: false, lastPopIdx: -1, lastPopTs: 0, lastFlipBucket: -1, vibeMode: 0, uiPlaying: null, uiClock: '', uiTitle: '', uiArtist: '', uiIslT: '', uiEl: '', uiRm: '', uiPct: -1, uiSeekPct: '' };
     window.__scLyrics = S;
+
+    function registerAudio(el) {
+        if (!el) return;
+        try {
+            if (S.audioEls.indexOf(el) === -1) S.audioEls.push(el);
+            S.activeAudio = el;
+            if (!el.__scSeekHooked && typeof el.addEventListener === 'function') {
+                el.__scSeekHooked = true;
+                el.addEventListener('seeked', function () {
+                    if (isFinite(el.currentTime)) {
+                        S.base = el.currentTime;
+                        S.t0 = performance.now();
+                        S.pausedDt = 0;
+                        S.lastPos = el.currentTime;
+                        S.justSeeked = true;
+                    }
+                }, true);
+            }
+        } catch (_) {}
+    }
 
     if (!window.__scLyrAudioHooked && window.HTMLMediaElement && HTMLMediaElement.prototype) {
         window.__scLyrAudioHooked = true;
         var origAudioPlay = HTMLMediaElement.prototype.play;
         HTMLMediaElement.prototype.play = function () {
             try {
-                if (this && this.tagName === 'AUDIO') {
-                    if (S.audioEls.indexOf(this) === -1) S.audioEls.push(this);
-                    S.activeAudio = this;
-                }
+                if (this && (this.tagName === 'AUDIO' || this.tagName === 'VIDEO')) registerAudio(this);
             } catch (_) {}
             return origAudioPlay.apply(this, arguments);
         };
     }
+    if (!window.__scLyrCreateElHooked && document && document.createElement) {
+        window.__scLyrCreateElHooked = true;
+        var origCreateEl = document.createElement.bind(document);
+        document.createElement = function (tag) {
+            var el = origCreateEl.apply(document, arguments);
+            try {
+                var tn = String(tag || '').toLowerCase();
+                if (tn === 'audio' || tn === 'video') registerAudio(el);
+            } catch (_) {}
+            return el;
+        };
+    }
+    if (typeof window.Audio === 'function' && !window.Audio.__scAudioHooked) {
+        var OrigAudio = window.Audio;
+        var WrappedAudio = function () {
+            var inst = new OrigAudio(arguments.length ? arguments[0] : undefined);
+            registerAudio(inst);
+            return inst;
+        };
+        WrappedAudio.prototype = OrigAudio.prototype;
+        WrappedAudio.__scAudioHooked = true;
+        try { window.Audio = WrappedAudio; } catch (_) {}
+    }
+    try {
+        if (navigator.mediaSession && typeof navigator.mediaSession.setPositionState === 'function' && !navigator.mediaSession.__scPosHooked) {
+            navigator.mediaSession.__scPosHooked = true;
+            var origSetPos = navigator.mediaSession.setPositionState.bind(navigator.mediaSession);
+            navigator.mediaSession.setPositionState = function (st) {
+                try {
+                    if (st && typeof st.position === 'number' && isFinite(st.position)) {
+                        var now = performance.now();
+                        var dur = (typeof st.duration === 'number' && isFinite(st.duration)) ? st.duration : 0;
+                        var rate = (typeof st.playbackRate === 'number' && isFinite(st.playbackRate) && st.playbackRate > 0) ? st.playbackRate : 1;
+                        S.msState = { pos: st.position, dur: dur, rate: rate, ts: now };
+                        if (Math.abs(st.position - S.lastPos) > 0.6) {
+                            S.justSeeked = true;
+                            S.base = st.position;
+                            S.t0 = now;
+                            S.pausedDt = 0;
+                            S.lastPos = st.position;
+                        }
+                    }
+                } catch (_) {}
+                return origSetPos(st);
+            };
+        }
+    } catch (_) {}
 
     function upscaleArt(u) {
         if (!u) return '';
@@ -701,16 +1202,24 @@ namespace SoundCloudDesktop
         for (var k = 0; k < S.audioEls.length; k++) {
             if (list.indexOf(S.audioEls[k]) === -1) list.push(S.audioEls[k]);
         }
-        var domAudios = document.querySelectorAll('audio');
+        var domAudios = document.querySelectorAll('audio,video');
         for (var j = 0; j < domAudios.length; j++) {
             if (list.indexOf(domAudios[j]) === -1) list.push(domAudios[j]);
         }
         for (var i = 0; i < list.length; i++) {
             var a = list[i];
-            if (!a || a.paused || !isFinite(a.currentTime) || !(a.duration > 0)) continue;
-            if (!isNaN(dur) && dur > 0 && Math.abs(a.duration - dur) > 8) continue;
+            if (!a || a.paused || !isFinite(a.currentTime)) continue;
+            if (!(a.currentTime > 0 || a.readyState >= 2)) continue;
+            var finDur = (isFinite(a.duration) && a.duration > 0) ? a.duration : 0;
+            if (finDur > 0 && !isNaN(dur) && dur > 0 && Math.abs(finDur - dur) > 8) continue;
             S.activeAudio = a;
             return a.currentTime;
+        }
+        if (S.msState && S.playing) {
+            var age = performance.now() - S.msState.ts;
+            if (age >= 0 && age < 15000 && (isNaN(dur) || dur <= 0 || !S.msState.dur || Math.abs(S.msState.dur - dur) < 8)) {
+                return S.msState.pos + (age / 1000) * (S.msState.rate || 1);
+            }
         }
         return NaN;
     }
@@ -801,10 +1310,10 @@ namespace SoundCloudDesktop
         '#sc-lyr .l{font-size:20px;font-weight:700;line-height:1.35;margin:10px 0;opacity:.46;transition:opacity .28s ease,transform .28s ease;cursor:pointer;transform-origin:left center}' +
         '#sc-lyr .l.past{opacity:.26}' +
         '#sc-lyr .l.cur{opacity:1;color:var(--sc-text,#fff);transform:scale(1.04)}' +
-        '#sc-lyr .w,#sc-lyr-page .w{position:relative;display:inline-block;will-change:transform,opacity;transition:color .14s ease,opacity .14s ease,transform .18s cubic-bezier(.22,1,.36,1),text-shadow .18s ease;transform-origin:center baseline}' +
-        '#sc-lyr .l.cur .w{opacity:.38}' +
-        '#sc-lyr .l.cur .w.done{color:var(--sc-accent,#ff5500);opacity:.84}' +
-        '#sc-lyr .l.cur .w.now{color:var(--sc-accent,#ff5500);opacity:1;transform:translateY(-1px) scale(1.06);text-shadow:0 0 14px rgba(var(--sc-accent-rgb,255,85,0),.48)}' +
+        '#sc-lyr .w,#sc-lyr-page .w{position:relative;display:inline-block;will-change:transform,opacity;transition:color .14s ease,opacity .14s ease,transform .16s cubic-bezier(.22,1,.36,1),filter .16s ease;transform-origin:center baseline}' +
+        '#sc-lyr .l.cur .w{opacity:.42}' +
+        '#sc-lyr .l.cur .w.done{color:var(--sc-accent,#ff5500);opacity:.88}' +
+        '#sc-lyr .l.cur .w.now{opacity:1;color:var(--sc-accent,#ff5500);background-image:linear-gradient(90deg,var(--sc-accent,#ff5500) calc(var(--wp,0%) - 14%),#ffffff var(--wp,0%),rgba(255,255,255,.42) calc(var(--wp,0%) + 16%));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;transform:translate3d(0,-1.5px,0) scale(1.045);filter:drop-shadow(0 0 10px rgba(var(--sc-accent-rgb,255,85,0),.48))}' +
         '#sc-lyr .p{font-size:15px;font-weight:500;opacity:.88;white-space:pre-wrap;line-height:1.6}' +
         '#sc-lyr .m{position:absolute;inset:40px 0 0 0;display:flex;align-items:center;justify-content:center;color:var(--sc-muted,rgba(255,255,255,.65));font-size:15px;pointer-events:none}' +
         '#sc-lyr .h .pg{cursor:pointer;font-size:11px;font-weight:600;line-height:1;padding:4px 8px;border-radius:10px;border:1px solid var(--sc-border,rgba(255,255,255,.18));background:var(--sc-surface-2,rgba(255,255,255,.06));color:var(--sc-text,#fff);flex-shrink:0;white-space:nowrap}' +
@@ -906,7 +1415,7 @@ namespace SoundCloudDesktop
         '#sc-lyr-page .pop-x{cursor:pointer;opacity:.65;font-size:15px;padding:2px 4px;flex-shrink:0;line-height:1}' +
         '#sc-lyr-page .pop-x:hover{opacity:1}' +
         '#sc-lyr-page .pop-bar{position:absolute;left:0;right:0;bottom:0;height:2.5px;background:rgb(var(--sc-glow));transform-origin:left center}' +
-        '#sc-lyr-page .spk{position:absolute;pointer-events:none;font-size:11px;line-height:1;color:rgb(var(--sc-glow));text-shadow:0 0 10px rgba(var(--sc-glow),.85);animation:scSparkle .65s ease-out forwards}' +
+        '#sc-lyr-page .spk{position:absolute;pointer-events:none;font-size:11px;line-height:1;color:rgb(var(--sc-glow));-webkit-text-fill-color:rgb(var(--sc-glow));text-shadow:0 0 10px rgba(var(--sc-glow),.85);animation:scSparkle .65s ease-out forwards}' +
         '#sc-lyr-page .pb{position:relative;flex:1;overflow-y:auto;padding:28vh 9% 34vh 8%;scroll-behavior:smooth;scrollbar-width:none;-webkit-mask-image:linear-gradient(transparent,#000 14%,#000 84%,transparent)}' +
         '#sc-lyr-page .pb::-webkit-scrollbar{display:none}' +
         '#sc-lyr-page .l{font-size:clamp(24px,3.1vw,40px);font-weight:800;line-height:1.28;margin:20px 0;color:rgba(255,255,255,.36);filter:none;will-change:transform,opacity;transition:opacity .28s ease,transform .28s ease,filter .28s ease,color .28s ease;cursor:pointer;transform-origin:left center}' +
@@ -914,9 +1423,9 @@ namespace SoundCloudDesktop
         '#sc-lyr-page .l.past{opacity:.28;filter:blur(1.2px)}' +
         '#sc-lyr-page .l.next{opacity:.56;filter:blur(.4px)}' +
         '#sc-lyr-page .l.cur{opacity:1;color:#fff;filter:none;transform:translate3d(0,0,0) scale(1.03)}' +
-        '#sc-lyr-page .l.cur .w{opacity:.42;color:rgba(255,255,255,.55)}' +
-        '#sc-lyr-page .l.cur .w.done{color:#fff;opacity:.96}' +
-        '#sc-lyr-page .l.cur .w.now{color:rgb(var(--sc-glow));opacity:1;transform:translate3d(0,-2px,0) scale(1.04);text-shadow:0 0 22px rgba(var(--sc-glow),.68)}' +
+        '#sc-lyr-page .l.cur .w{opacity:.44;color:rgba(255,255,255,.55)}' +
+        '#sc-lyr-page .l.cur .w.done{color:#fff;opacity:.98}' +
+        '#sc-lyr-page .l.cur .w.now{opacity:1;color:#fff;background-image:linear-gradient(90deg,#ffffff calc(var(--wp,0%) - 14%),rgb(var(--sc-glow)) var(--wp,0%),rgba(255,255,255,.44) calc(var(--wp,0%) + 16%));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;transform:translate3d(0,-2px,0) scale(1.045);filter:drop-shadow(0 0 16px rgba(var(--sc-glow),.62))}' +
         '#sc-lyr-page .p{font-size:19px;font-weight:500;line-height:1.8;white-space:pre-wrap;opacity:.92;max-width:740px}' +
         '#sc-lyr-page .pm{position:absolute;inset:56px 0 0 0;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.65);font-size:18px;pointer-events:none}' +
         'html.sc-theme-light #sc-lyr-page{background:var(--sc-bg,#ffffff);color:var(--sc-text,#1a1a1d)}' +
@@ -944,9 +1453,9 @@ namespace SoundCloudDesktop
         'html.sc-theme-light #sc-lyr-page .l.past{opacity:.28;color:rgba(26,26,29,.25)}' +
         'html.sc-theme-light #sc-lyr-page .l.next{opacity:.56;color:rgba(26,26,29,.52)}' +
         'html.sc-theme-light #sc-lyr-page .l.cur{color:#1a1a1d}' +
-        'html.sc-theme-light #sc-lyr-page .l.cur .w{color:rgba(26,26,29,.55)}' +
+        'html.sc-theme-light #sc-lyr-page .l.cur .w{color:rgba(26,26,29,.50)}' +
         'html.sc-theme-light #sc-lyr-page .l.cur .w.done{color:#1a1a1d}' +
-        'html.sc-theme-light #sc-lyr-page .l.cur .w.now{color:rgb(var(--sc-glow));text-shadow:0 0 18px rgba(var(--sc-glow),.38)}' +
+        'html.sc-theme-light #sc-lyr-page .l.cur .w.now{opacity:1;color:rgb(var(--sc-glow));background-image:linear-gradient(90deg,#1a1a1d calc(var(--wp,0%) - 14%),rgb(var(--sc-glow)) var(--wp,0%),rgba(26,26,29,.38) calc(var(--wp,0%) + 16%));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;transform:translate3d(0,-2px,0) scale(1.045);filter:drop-shadow(0 0 12px rgba(var(--sc-glow),.40))}' +
         'html.sc-theme-light #sc-lyr-page .pop{background:rgba(255,255,255,.88);color:#1a1a1d;box-shadow:0 12px 32px rgba(0,0,0,.14)}' +
         '@media(max-width:860px){#sc-lyr-page .main{grid-template-columns:1fr;padding:10px 18px 20px}#sc-lyr-page .hero{overflow:visible}}' +
         'html.sc-desktop-mini #sc-lyr,html.sc-desktop-mini #sc-lyr-page{display:none!important}';
@@ -955,7 +1464,7 @@ namespace SoundCloudDesktop
         return true;
     }
 
-    var panel, body, head, msg, page, pbody, pmsg, pBg, pClk, pIsl, pIslArt, pIslT, pIslEq, pArt, pTt, pAr, pTc, pSeek, pSeekF, pEl, pRm, pPp, pDot, pCardVibe, pStripeF, pVibeCnt, pVibeIco, pRingFg, pRingPct, pVibeCur, pVibeNxt, pVibeView, pMsView, pPill, pAi, pTi, pPopups, pSyncVal;
+    var panel, body, head, msg, page, pbody, pmsg, pBg, pClk, pIsl, pIslArt, pIslT, pIslEq, pArt, pTt, pAr, pTc, pSeek, pSeekF, pEl, pRm, pPp, pDot, pCardVibe, pStripeF, pVibeCnt, pVibeIco, pRingFg, pRingPct, pVibeCur, pVibeNxt, pVibeView, pMsView, pPill, pLiveBadge, pAi, pTi, pPopups, pSyncVal;
     function el(tag, cls, parent, txt) {
         var e = document.createElement(tag);
         if (cls) e.className = cls;
@@ -1225,7 +1734,7 @@ namespace SoundCloudDesktop
         var stg = el('div', 'stage', main);
         var stgHd = el('div', 'stg-hd', stg);
         el('span', 'stg-t', stgHd, 'Lyrics');
-        el('span', 'live-b', stgHd, 'LIVE');
+        pLiveBadge = el('span', 'live-b', stgHd, 'LIVE');
         var syncBox = el('div', 'sync-box', stgHd);
         el('span', 'sync-lbl', syncBox, 'Sync');
         var bSyncM = el('button', 'sync-b', syncBox, '-'); bSyncM.type = 'button'; bSyncM.title = 'Delay lyrics -0.1s';
@@ -1299,13 +1808,16 @@ namespace SoundCloudDesktop
         tagRe.lastIndex = 0;
         var tokens = [], words = [], cleanText = '', delta = shiftSec || 0;
         if (hasTags) {
-            var segs = [], lastIdx = 0, curT = lineT, tm;
+            var segs = [], lastIdx = 0, curT = lineT, lastTagT = null, tm;
             while ((tm = tagRe.exec(raw)) !== null) {
                 if (tm.index > lastIdx) segs.push({ t: curT, s: raw.slice(lastIdx, tm.index) });
                 curT = parseInt(tm[1], 10) * 60 + parseFloat(tm[2].replace(':', '.')) + delta;
+                lastTagT = curT;
                 lastIdx = tagRe.lastIndex;
             }
+            var trailingEndT = null;
             if (lastIdx < raw.length) segs.push({ t: curT, s: raw.slice(lastIdx) });
+            else if (lastTagT !== null && lastTagT > lineT + 0.05) trailingEndT = lastTagT;
             segs.forEach(function (seg) {
                 seg.s.split(/(\s+)/).forEach(function (part) {
                     if (!part) return;
@@ -1320,6 +1832,7 @@ namespace SoundCloudDesktop
                 });
             });
         } else {
+            var trailingEndT = null;
             cleanText = raw;
             raw.split(/(\s+)/).forEach(function (part) {
                 if (!part) return;
@@ -1338,7 +1851,7 @@ namespace SoundCloudDesktop
             words.push(note);
             tokens = [{ w: true, ref: note }];
         }
-        return { s: cleanText, hasTags: hasTags, tokens: tokens, words: words };
+        return { s: cleanText, hasTags: hasTags, endT: trailingEndT, tokens: tokens, words: words };
     }
     function parseLrc(txt) {
         var out = [], re = /\[(\d+):(\d+(?:[.:]\d+)?)\]/g;
@@ -1350,7 +1863,7 @@ namespace SoundCloudDesktop
             var text = ln.slice(last).trim(), tBase = times[0];
             times.forEach(function (t) {
                 var tk = tokenizeLine(text, t, t - tBase);
-                out.push({ t: t, s: tk.s, hasTags: tk.hasTags, tokens: tk.tokens, words: tk.words });
+                out.push({ t: t, s: tk.s, hasTags: tk.hasTags, endT: tk.endT, tokens: tk.tokens, words: tk.words });
             });
         });
         out.sort(function (a, b) { return a.t - b.t; });
@@ -1359,7 +1872,8 @@ namespace SoundCloudDesktop
             for (var n = i + 1; n < out.length; n++) {
                 if (out[n].t > l.t + 0.05) { nextT = out[n].t; break; }
             }
-            var rawDur = Math.max(0.35, nextT - l.t), W = l.words;
+            var lineEndLimit = (typeof l.endT === 'number' && !isNaN(l.endT) && l.endT > l.t + 0.05) ? l.endT : nextT;
+            var rawDur = Math.max(0.35, lineEndLimit - l.t), W = l.words;
             if (!W || !W.length) continue;
             if (l.hasTags) {
                 var gStart = 0;
@@ -1367,7 +1881,7 @@ namespace SoundCloudDesktop
                     var gEnd = gStart;
                     var baseT = (typeof W[gStart].wt === 'number' && !isNaN(W[gStart].wt)) ? W[gStart].wt : l.t;
                     while (gEnd + 1 < W.length && Math.abs(((W[gEnd + 1].wt !== null ? W[gEnd + 1].wt : baseT) - baseT)) < 0.01) gEnd++;
-                    var limitT = (gEnd + 1 < W.length && W[gEnd + 1].wt > baseT) ? W[gEnd + 1].wt : Math.min(nextT, baseT + Math.max(0.6, (gEnd - gStart + 1) * 0.45));
+                    var limitT = (gEnd + 1 < W.length && W[gEnd + 1].wt > baseT) ? W[gEnd + 1].wt : Math.max(baseT + 0.15, lineEndLimit);
                     var span = Math.max(0.12, limitT - baseT), tw = 0;
                     for (var q = gStart; q <= gEnd; q++) {
                         W[q].weight = countWordWeight(W[q].s);
@@ -1463,6 +1977,8 @@ namespace SoundCloudDesktop
         if (!S.lines && r.plain) S.plain = r.plain;
         if (!S.lines && !S.plain) { S.state = 'none'; if (pPill) pPill.style.display = 'none'; setMsg('No lyrics found'); return; }
         S.state = S.lines ? 'synced' : 'plain';
+        S.hasWordSync = !!(S.lines && S.lines.some(function (x) { return !!x.hasTags; }));
+        if (pLiveBadge) pLiveBadge.textContent = S.hasWordSync ? 'WORD SYNC' : 'LIVE';
         if (r.source) {
             S.source = r.source;
             var ht = document.getElementById('sc-lyr-t');
@@ -1560,14 +2076,27 @@ namespace SoundCloudDesktop
                 S.wIdx = wIdx;
                 for (var m = 0; m < W.length; m++) {
                     var wCls = 'w' + (m < wIdx ? ' done' : (m === wIdx ? ' now' : ''));
-                    if (W[m].el) W[m].el.className = wCls;
-                    if (W[m].pel) W[m].pel.className = wCls;
+                    if (W[m].el) {
+                        W[m].el.className = wCls;
+                        if (m !== wIdx) W[m].el.style.removeProperty('--wp');
+                    }
+                    if (W[m].pel) {
+                        W[m].pel.className = wCls;
+                        if (m !== wIdx) W[m].pel.style.removeProperty('--wp');
+                    }
                 }
                 if (!force && wIdx >= 0 && wIdx < W.length && wIdx !== prevW && W[wIdx].pel && S.playing) {
                     if (wIdx === 0 || (W[wIdx].s && W[wIdx].s.length >= 4)) {
                         spawnSparkles(W[wIdx].pel);
                     }
                 }
+            }
+            if (wIdx >= 0 && wIdx < W.length) {
+                var cw = W[wIdx];
+                var span = Math.max(0.06, (cw.end || (cw.t + 0.35)) - cw.t);
+                var pct = Math.max(0, Math.min(100, ((p - cw.t) / span) * 100)).toFixed(1) + '%';
+                if (cw.el) cw.el.style.setProperty('--wp', pct);
+                if (cw.pel) cw.pel.style.setProperty('--wp', pct);
             }
         }
     }
