@@ -4,7 +4,9 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Authentication;
 using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
@@ -146,6 +148,7 @@ namespace SoundCloudDesktop
         };
 
         private static volatile string _activeProxyUrl = "";
+        private static volatile int _activePort = 0;
         private static volatile bool _proxyRunning = false;
         private static volatile bool _bypassEnabled = false;
 
@@ -236,6 +239,7 @@ namespace SoundCloudDesktop
 
             BypassProxy proxy = new BypassProxy(listener, port, initial);
             _activeProxyUrl = proxy.HttpProxyUrl;
+            _activePort = port;
             _bypassEnabled = initial.IsActiveForExternal();
             _proxyRunning = true;
 
@@ -312,6 +316,7 @@ namespace SoundCloudDesktop
             }
 
             _proxyRunning = false;
+            _activePort = 0;
             _bypassEnabled = false;
             _stop = true;
 
@@ -1057,10 +1062,62 @@ namespace SoundCloudDesktop
         internal sealed class RegionCheckResult
         {
             public bool Ok;
+            public bool Unrestricted;
             public string Country;
             public string Ip;
             public string Error;
+            public string AutoProxy;
         }
+
+        internal sealed class AutoUnlockResult
+        {
+            public bool Found;
+            public string ProxyUrl;
+            public string Label;
+            public string Country;
+            public string Ip;
+            public string Source;
+            public string Error;
+        }
+
+        internal static bool IsRestrictedCountry(string country)
+        {
+            if (string.IsNullOrWhiteSpace(country)) return false;
+            string c = country.Trim().ToUpperInvariant();
+            return c == "RU" || c == "BY" || c == "CN" || c == "IR" || c == "KP";
+        }
+
+        private static readonly int[] LocalProxyPorts = new int[] { 40000, 10808, 10809, 12334, 12335, 2080, 2081, 7890, 7891, 1080, 9050, 9150 };
+        private static readonly string[] LocalProxyUrls = new string[]
+        {
+            "socks5h://127.0.0.1:40000",
+            "socks5h://127.0.0.1:10808",
+            "http://127.0.0.1:10809",
+            "socks5h://127.0.0.1:12334",
+            "http://127.0.0.1:12335",
+            "socks5h://127.0.0.1:2080",
+            "http://127.0.0.1:2081",
+            "http://127.0.0.1:7890",
+            "socks5h://127.0.0.1:7891",
+            "socks5h://127.0.0.1:1080",
+            "socks5h://127.0.0.1:9050",
+            "socks5h://127.0.0.1:9150"
+        };
+        private static readonly string[] LocalProxyLabels = new string[]
+        {
+            "Cloudflare WARP (40000)",
+            "v2rayN / Hiddify SOCKS5 (10808)",
+            "v2rayN / Hiddify HTTP (10809)",
+            "Hiddify SOCKS5 (12334)",
+            "Hiddify HTTP (12335)",
+            "Nekoray / NekoBox SOCKS5 (2080)",
+            "Nekoray / NekoBox HTTP (2081)",
+            "Clash / Mihomo HTTP (7890)",
+            "Clash / Mihomo SOCKS5 (7891)",
+            "Local SOCKS5 (1080)",
+            "Tor SOCKS5 (9050)",
+            "Tor Browser SOCKS5 (9150)"
+        };
 
         private static bool MatchesDomainSuffix(string hostLower, string suffix)
         {
@@ -1091,41 +1148,9 @@ namespace SoundCloudDesktop
 
         internal static DetectedLocalProxy AutoDetectLocalProxy(int excludePort)
         {
-            int[] ports = new int[] { 40000, 10808, 10809, 12334, 12335, 2080, 2081, 7890, 7891, 1080, 9050, 9150 };
-            string[] urls = new string[]
+            for (int i = 0; i < LocalProxyPorts.Length; i++)
             {
-                "socks5h://127.0.0.1:40000",
-                "socks5h://127.0.0.1:10808",
-                "http://127.0.0.1:10809",
-                "socks5h://127.0.0.1:12334",
-                "http://127.0.0.1:12335",
-                "socks5h://127.0.0.1:2080",
-                "http://127.0.0.1:2081",
-                "http://127.0.0.1:7890",
-                "socks5h://127.0.0.1:7891",
-                "socks5h://127.0.0.1:1080",
-                "socks5h://127.0.0.1:9050",
-                "socks5h://127.0.0.1:9150"
-            };
-            string[] labels = new string[]
-            {
-                "Cloudflare WARP (40000)",
-                "v2rayN / Hiddify SOCKS5 (10808)",
-                "v2rayN / Hiddify HTTP (10809)",
-                "Hiddify SOCKS5 (12334)",
-                "Hiddify HTTP (12335)",
-                "Nekoray / NekoBox SOCKS5 (2080)",
-                "Nekoray / NekoBox HTTP (2081)",
-                "Clash / Mihomo HTTP (7890)",
-                "Clash / Mihomo SOCKS5 (7891)",
-                "Local SOCKS5 (1080)",
-                "Tor SOCKS5 (9050)",
-                "Tor Browser SOCKS5 (9150)"
-            };
-
-            for (int i = 0; i < ports.Length; i++)
-            {
-                int port = ports[i];
+                int port = LocalProxyPorts[i];
                 if (port == excludePort) continue;
                 try
                 {
@@ -1134,8 +1159,8 @@ namespace SoundCloudDesktop
                         if (s != null && s.Connected)
                         {
                             DetectedLocalProxy res = new DetectedLocalProxy();
-                            res.Url = urls[i];
-                            res.Label = labels[i];
+                            res.Url = LocalProxyUrls[i];
+                            res.Label = LocalProxyLabels[i];
                             return res;
                         }
                     }
@@ -1145,6 +1170,50 @@ namespace SoundCloudDesktop
                 }
             }
             return null;
+        }
+
+        internal static AutoUnlockResult AutoDetectAndApplyLocalProxy()
+        {
+            return AutoDetectAndApplyLocalProxy(_activePort > 0 ? _activePort : -1);
+        }
+
+        internal static AutoUnlockResult AutoDetectAndApplyLocalProxy(int excludePort)
+        {
+            AutoUnlockResult fallback = new AutoUnlockResult();
+            fallback.Found = false;
+            fallback.Error = "No unrestricted local proxy found";
+
+            for (int i = 0; i < LocalProxyPorts.Length; i++)
+            {
+                int port = LocalProxyPorts[i];
+                if (port == excludePort) continue;
+                try
+                {
+                    using (Socket s = ConnectIpWithTimeout(IPAddress.Loopback, port, 180))
+                    {
+                        if (s == null || !s.Connected) continue;
+                    }
+                }
+                catch
+                {
+                    continue;
+                }
+
+                RegionCheckResult probe = ProbeProxyCandidate(LocalProxyUrls[i], true, 2800);
+                if (probe.Ok && probe.Unrestricted)
+                {
+                    AutoUnlockResult hit = new AutoUnlockResult();
+                    hit.Found = true;
+                    hit.ProxyUrl = LocalProxyUrls[i];
+                    hit.Label = LocalProxyLabels[i];
+                    hit.Country = probe.Country;
+                    hit.Ip = probe.Ip;
+                    hit.Source = "local";
+                    hit.Error = "";
+                    return hit;
+                }
+            }
+            return fallback;
         }
 
         internal static string ParseCdnTraceCountry(string traceBody)
@@ -1184,6 +1253,17 @@ namespace SoundCloudDesktop
             res.Country = "";
             res.Ip = "";
             res.Error = "";
+            res.AutoProxy = "";
+
+            if (!string.IsNullOrWhiteSpace(proxyUrlOverride))
+            {
+                string trimmed = proxyUrlOverride.Trim();
+                if (trimmed.StartsWith("socks5", StringComparison.OrdinalIgnoreCase))
+                {
+                    return ProbeProxyCandidate(trimmed, false, 6000);
+                }
+            }
+
             try
             {
                 string proxyToUse = !string.IsNullOrWhiteSpace(proxyUrlOverride)
@@ -1205,15 +1285,850 @@ namespace SoundCloudDesktop
                     res.Country = ParseCdnTraceCountry(body);
                     res.Ip = ParseCdnTraceIp(body);
                     res.Ok = !string.IsNullOrEmpty(res.Country);
+                    res.Unrestricted = res.Ok && !IsRestrictedCountry(res.Country);
                     if (!res.Ok) res.Error = "No loc field in trace";
                 }
             }
             catch (Exception ex)
             {
                 res.Ok = false;
+                res.Unrestricted = false;
                 res.Error = ex.Message;
             }
             return res;
+        }
+
+        private static RegionCheckResult ProbeProxyCandidate(string proxyUrl, bool verifySoundCloud, int timeoutMs)
+        {
+            RegionCheckResult res = new RegionCheckResult();
+            res.Country = "";
+            res.Ip = "";
+            res.Error = "";
+            res.AutoProxy = "";
+
+            Socket traceSock = null;
+            try
+            {
+                traceSock = ConnectViaCustomProxyWithTimeout(proxyUrl, "1.1.1.1", 443, timeoutMs);
+                traceSock.ReceiveTimeout = timeoutMs;
+                traceSock.SendTimeout = timeoutMs;
+
+                using (NetworkStream ns = new NetworkStream(traceSock, true))
+                {
+                    traceSock = null;
+                    using (SslStream ssl = new SslStream(ns, false))
+                    {
+                        ssl.AuthenticateAsClient("1.1.1.1", null, (SslProtocols)3072 | SslProtocols.Tls, false);
+                        byte[] reqBytes = Encoding.ASCII.GetBytes("GET /cdn-cgi/trace HTTP/1.1\r\nHost: 1.1.1.1\r\nUser-Agent: AuraWave/1.0\r\nConnection: close\r\n\r\n");
+                        ssl.Write(reqBytes, 0, reqBytes.Length);
+                        ssl.Flush();
+
+                        using (MemoryStream ms = new MemoryStream())
+                        {
+                            byte[] buf = new byte[2048];
+                            int total = 0;
+                            while (total < 16384)
+                            {
+                                int n = ssl.Read(buf, 0, buf.Length);
+                                if (n <= 0) break;
+                                ms.Write(buf, 0, n);
+                                total += n;
+                            }
+                            string raw = Encoding.UTF8.GetString(ms.ToArray());
+                            int sep = raw.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+                            string body = (sep >= 0) ? raw.Substring(sep + 4) : raw;
+                            res.Country = ParseCdnTraceCountry(body);
+                            res.Ip = ParseCdnTraceIp(body);
+                            res.Ok = !string.IsNullOrEmpty(res.Country);
+                            res.Unrestricted = res.Ok && !IsRestrictedCountry(res.Country);
+                            if (!res.Ok)
+                            {
+                                res.Error = "No loc field in trace";
+                                return res;
+                            }
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                CloseQuiet(traceSock);
+                res.Ok = false;
+                res.Unrestricted = false;
+                res.Error = ex.Message;
+                return res;
+            }
+
+            if (verifySoundCloud && res.Unrestricted)
+            {
+                Socket scSock = null;
+                try
+                {
+                    scSock = ConnectViaCustomProxyWithTimeout(proxyUrl, "api-v2.soundcloud.com", 443, timeoutMs);
+                    scSock.ReceiveTimeout = timeoutMs;
+                    scSock.SendTimeout = timeoutMs;
+                    using (NetworkStream scNs = new NetworkStream(scSock, true))
+                    {
+                        scSock = null;
+                        using (SslStream scSsl = new SslStream(scNs, false))
+                        {
+                            scSsl.AuthenticateAsClient("api-v2.soundcloud.com", null, (SslProtocols)3072 | SslProtocols.Tls, false);
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    CloseQuiet(scSock);
+                    res.Unrestricted = false;
+                    res.Error = "SoundCloud unreachable: " + ex.Message;
+                }
+            }
+            return res;
+        }
+
+        internal static AutoUnlockResult ProbeForeignProxies()
+        {
+            try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; } catch { }
+
+            AutoUnlockResult noResult = new AutoUnlockResult();
+            noResult.Found = false;
+            noResult.Error = "No responsive foreign proxy found";
+
+            List<string> candidates = FetchForeignProxyCandidates();
+            if (candidates.Count == 0)
+            {
+                noResult.Error = "Could not fetch foreign proxy lists";
+                return noResult;
+            }
+
+            int total = Math.Min(candidates.Count, 28);
+            int workerCount = Math.Min(8, total);
+            int nextIndex = -1;
+            int activeWorkers = workerCount;
+            int foundFlag = 0;
+            object winnerLock = new object();
+            AutoUnlockResult winner = null;
+            ManualResetEvent doneEvent = new ManualResetEvent(false);
+
+            for (int w = 0; w < workerCount; w++)
+            {
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    try
+                    {
+                        while (Thread.VolatileRead(ref foundFlag) == 0)
+                        {
+                            int idx = Interlocked.Increment(ref nextIndex);
+                            if (idx >= total) break;
+                            string candidateUrl = candidates[idx];
+                            RegionCheckResult r = ProbeProxyCandidate(candidateUrl, true, 2400);
+                            if (r.Ok && r.Unrestricted)
+                            {
+                                lock (winnerLock)
+                                {
+                                    if (winner == null)
+                                    {
+                                        winner = new AutoUnlockResult();
+                                        winner.Found = true;
+                                        winner.ProxyUrl = candidateUrl;
+                                        winner.Country = r.Country;
+                                        winner.Ip = r.Ip;
+                                        winner.Label = "Foreign Node (" + r.Country + ")";
+                                        winner.Source = "foreign_probe";
+                                        winner.Error = "";
+                                        Interlocked.Exchange(ref foundFlag, 1);
+                                        try { doneEvent.Set(); } catch { }
+                                    }
+                                }
+                                break;
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        if (Interlocked.Decrement(ref activeWorkers) == 0)
+                        {
+                            try { doneEvent.Set(); } catch { }
+                        }
+                    }
+                });
+            }
+
+            doneEvent.WaitOne(8500);
+            try { doneEvent.Close(); } catch { }
+
+            lock (winnerLock)
+            {
+                if (winner != null) return winner;
+            }
+            return noResult;
+        }
+
+        private static List<string> FetchForeignProxyCandidates()
+        {
+            string[] feedUrls = new string[]
+            {
+                "https://api.proxyscrape.com/v2/?request=displayproxies&protocol=socks5&timeout=2500&country=NL,DE,US,FI,PL,GB,SE&ssl=all&anonymity=elite,anonymous",
+                "https://api.proxyscrape.com/v2/?request=displayproxies&protocol=http&timeout=2500&country=NL,DE,US,FI,PL,GB,SE&ssl=yes&anonymity=elite,anonymous",
+                "https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/countries/DE/data.txt",
+                "https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/countries/NL/data.txt",
+                "https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/countries/US/data.txt",
+                "https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/countries/FI/data.txt"
+            };
+            bool[] defaultSocks = new bool[] { true, false, true, true, true, true };
+            List<string>[] buckets = new List<string>[feedUrls.Length];
+            int[] remaining = new int[] { feedUrls.Length };
+            ManualResetEvent allFetched = new ManualResetEvent(false);
+
+            for (int i = 0; i < feedUrls.Length; i++)
+            {
+                int slot = i;
+                string feedUrl = feedUrls[i];
+                bool preferSocks = defaultSocks[i];
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    List<string> parsedList = new List<string>();
+                    try
+                    {
+                        HttpWebRequest req = (HttpWebRequest)WebRequest.Create(feedUrl);
+                        req.Method = "GET";
+                        req.Timeout = 3000;
+                        req.ReadWriteTimeout = 3000;
+                        req.UserAgent = "AuraWave/1.0";
+                        string proxyToUse = ActiveProxyUrl;
+                        req.Proxy = !string.IsNullOrEmpty(proxyToUse) ? (IWebProxy)new WebProxy(proxyToUse) : null;
+                        using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                        using (Stream st = resp.GetResponseStream())
+                        using (StreamReader sr = new StreamReader(st, Encoding.UTF8))
+                        {
+                            string text = sr.ReadToEnd();
+                            string[] lines = text.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                            for (int j = 0; j < lines.Length && parsedList.Count < 25; j++)
+                            {
+                                string normalized = NormalizeProxyCandidateLine(lines[j], preferSocks);
+                                if (!string.IsNullOrEmpty(normalized))
+                                {
+                                    parsedList.Add(normalized);
+                                }
+                            }
+                        }
+                    }
+                    catch
+                    {
+                    }
+                    buckets[slot] = parsedList;
+                    if (Interlocked.Decrement(ref remaining[0]) == 0)
+                    {
+                        try { allFetched.Set(); } catch { }
+                    }
+                });
+            }
+
+            allFetched.WaitOne(4000);
+            try { allFetched.Close(); } catch { }
+
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            List<string> merged = new List<string>();
+            int maxRows = 0;
+            for (int b = 0; b < buckets.Length; b++)
+            {
+                if (buckets[b] != null && buckets[b].Count > maxRows) maxRows = buckets[b].Count;
+            }
+            int limitRows = Math.Min(maxRows, 20);
+            for (int r = 0; r < limitRows; r++)
+            {
+                for (int b = 0; b < buckets.Length; b++)
+                {
+                    List<string> list = buckets[b];
+                    if (list != null && r < list.Count)
+                    {
+                        string u = list[r];
+                        if (seen.Add(u))
+                        {
+                            merged.Add(u);
+                            if (merged.Count >= 32) return merged;
+                        }
+                    }
+                }
+            }
+            return merged;
+        }
+
+        private static string NormalizeProxyCandidateLine(string rawLine, bool preferSocks)
+        {
+            if (string.IsNullOrWhiteSpace(rawLine)) return "";
+            string s = rawLine.Trim();
+            if (s.StartsWith("#") || s.StartsWith("//")) return "";
+            if (s.StartsWith("socks4://", StringComparison.OrdinalIgnoreCase) || s.StartsWith("socks4a://", StringComparison.OrdinalIgnoreCase))
+            {
+                return "";
+            }
+
+            if (s.IndexOf("://", StringComparison.Ordinal) < 0)
+            {
+                s = (preferSocks ? "socks5h://" : "http://") + s;
+            }
+            else if (s.StartsWith("socks5://", StringComparison.OrdinalIgnoreCase))
+            {
+                s = "socks5h://" + s.Substring(9);
+            }
+
+            ParsedProxyUrl parsed;
+            string err;
+            if (!TryParseCustomProxyUrl(s, out parsed, out err))
+            {
+                return "";
+            }
+            return s;
+        }
+
+        internal static string SearchUnblockedScTrack(string artist, string title, string clientId)
+        {
+            Dictionary<string, object> dict = SearchUnblockedScTrackObject(artist, title, clientId);
+            return new JavaScriptSerializer().Serialize(dict);
+        }
+
+        private static string HttpGetTextFast(string url, int timeoutMs)
+        {
+            HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+            req.Method = "GET";
+            req.Timeout = timeoutMs;
+            req.ReadWriteTimeout = timeoutMs;
+            req.Accept = "application/json";
+            req.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+            string proxyToUse = ActiveProxyUrl;
+            req.Proxy = !string.IsNullOrEmpty(proxyToUse) ? (IWebProxy)new WebProxy(proxyToUse) : null;
+            using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+            using (Stream st = resp.GetResponseStream())
+            using (StreamReader sr = new StreamReader(st, Encoding.UTF8))
+            {
+                return sr.ReadToEnd();
+            }
+        }
+
+        private static string ResolveScTranscodingUrl(string tcUrl, string clientId)
+        {
+            if (string.IsNullOrEmpty(tcUrl)) return "";
+            try
+            {
+                string sep = tcUrl.IndexOf('?') >= 0 ? "&" : "?";
+                string fullUrl = string.IsNullOrEmpty(clientId)
+                    ? tcUrl
+                    : (tcUrl + sep + "client_id=" + Uri.EscapeDataString(clientId.Trim()));
+                string json = HttpGetTextFast(fullUrl, 5000);
+                JavaScriptSerializer ser = new JavaScriptSerializer();
+                Dictionary<string, object> obj = ser.Deserialize<Dictionary<string, object>>(json);
+                string resolved = GetDictString(obj, "url");
+                if (!string.IsNullOrWhiteSpace(resolved)) return resolved;
+            }
+            catch
+            {
+            }
+            return tcUrl;
+        }
+
+        private static string ExtractVideoId(string rawUrl)
+        {
+            if (string.IsNullOrEmpty(rawUrl)) return "";
+            int idx = rawUrl.IndexOf("v=", StringComparison.Ordinal);
+            if (idx < 0) return "";
+            int start = idx + 2;
+            int end = start;
+            while (end < rawUrl.Length)
+            {
+                char ch = rawUrl[end];
+                if (char.IsLetterOrDigit(ch) || ch == '-' || ch == '_') end++;
+                else break;
+            }
+            return (end > start) ? rawUrl.Substring(start, end - start) : "";
+        }
+
+        private static double GetDictDouble(Dictionary<string, object> dict, string key)
+        {
+            object val;
+            if (dict != null && dict.TryGetValue(key, out val) && val != null)
+            {
+                try { return Convert.ToDouble(val, CultureInfo.InvariantCulture); }
+                catch { }
+            }
+            return 0;
+        }
+
+        private static Dictionary<string, object> SearchPipedOrInvidiousObject(string cleanArtist, string cleanTitle)
+        {
+            string q = (!string.IsNullOrEmpty(cleanArtist) ? (cleanArtist + " " + cleanTitle + " audio") : (cleanTitle + " audio")).Trim();
+            if (string.IsNullOrEmpty(q)) return null;
+
+            string normTitle = NormalizeTrackText(cleanTitle);
+            string normArtist = NormalizeTrackText(cleanArtist);
+            string reqLow = cleanTitle.ToLowerInvariant();
+            string[] noise = new string[] { "nightcore", "8d", "bass boosted", "sped up", "slowed", "reverb", "karaoke" };
+            JavaScriptSerializer ser = new JavaScriptSerializer();
+
+            string[] pipedHosts = new string[]
+            {
+                "https://pipedapi.kavin.rocks",
+                "https://api.piped.private.coffee",
+                "https://pipedapi.adminforge.de"
+            };
+            for (int h = 0; h < pipedHosts.Length; h++)
+            {
+                string host = pipedHosts[h];
+                try
+                {
+                    string searchBody = HttpGetTextFast(host + "/search?q=" + Uri.EscapeDataString(q) + "&filter=music_songs", 4000);
+                    Dictionary<string, object> root = ser.Deserialize<Dictionary<string, object>>(searchBody);
+                    if (root == null || !root.ContainsKey("items")) continue;
+                    IEnumerable items = root["items"] as IEnumerable;
+                    if (items == null) continue;
+
+                    string bestVid = "";
+                    string bestTitle = "";
+                    string bestUploader = "";
+                    string bestThumb = "";
+                    double bestDur = 0;
+                    double bestScore = -1e9;
+                    int checkedCount = 0;
+
+                    foreach (object obj in items)
+                    {
+                        if (checkedCount++ >= 10) break;
+                        Dictionary<string, object> item = obj as Dictionary<string, object>;
+                        if (item == null) continue;
+                        string vid = ExtractVideoId(GetDictString(item, "url"));
+                        if (string.IsNullOrEmpty(vid)) continue;
+                        string ct = GetDictString(item, "title");
+                        string cu = GetDictString(item, "uploaderName");
+                        double dur = GetDictDouble(item, "duration");
+                        if (dur > 0 && dur < 20) continue;
+
+                        string normCandT = NormalizeTrackText(ct);
+                        if (!string.IsNullOrEmpty(normTitle) && !normCandT.Contains(normTitle) && !normTitle.Contains(normCandT) && ComputeTokenOverlap(normTitle, normCandT) <= 0.0)
+                        {
+                            continue;
+                        }
+                        double sc = ComputeTokenOverlap(normTitle, normCandT) * 65.0;
+                        if (!string.IsNullOrEmpty(normArtist))
+                        {
+                            double ar = Math.Max(ComputeTokenOverlap(normArtist, NormalizeTrackText(cu)), ComputeTokenOverlap(normArtist, normCandT));
+                            sc += ar * 30.0;
+                        }
+                        string cl = ct.ToLowerInvariant();
+                        for (int n = 0; n < noise.Length; n++)
+                        {
+                            if (cl.Contains(noise[n]) && !reqLow.Contains(noise[n])) sc -= 30.0;
+                        }
+                        if (sc > bestScore)
+                        {
+                            bestScore = sc;
+                            bestVid = vid;
+                            bestTitle = ct;
+                            bestUploader = cu;
+                            bestThumb = GetDictString(item, "thumbnail");
+                            bestDur = dur;
+                        }
+                    }
+
+                    if (string.IsNullOrEmpty(bestVid)) continue;
+                    string sBody = HttpGetTextFast(host + "/streams/" + Uri.EscapeDataString(bestVid), 4000);
+                    Dictionary<string, object> sRoot = ser.Deserialize<Dictionary<string, object>>(sBody);
+                    if (sRoot == null || !sRoot.ContainsKey("audioStreams")) continue;
+                    IEnumerable streams = sRoot["audioStreams"] as IEnumerable;
+                    if (streams == null) continue;
+
+                    string audioUrl = "";
+                    double bestRank = -1;
+                    foreach (object stObj in streams)
+                    {
+                        Dictionary<string, object> st = stObj as Dictionary<string, object>;
+                        if (st == null) continue;
+                        string u = GetDictString(st, "url");
+                        if (string.IsNullOrEmpty(u)) continue;
+                        string mime = GetDictString(st, "mimeType").ToLowerInvariant();
+                        double br = GetDictDouble(st, "bitrate") + (mime.Contains("audio/mp4") ? 500000.0 : 0.0);
+                        if (br > bestRank)
+                        {
+                            bestRank = br;
+                            audioUrl = u;
+                        }
+                    }
+
+                    if (!string.IsNullOrEmpty(audioUrl))
+                    {
+                        double sd = GetDictDouble(sRoot, "duration");
+                        if (sd > 0) bestDur = sd;
+                        string sThumb = GetDictString(sRoot, "thumbnailUrl");
+                        Dictionary<string, object> found = new Dictionary<string, object>();
+                        found["found"] = true;
+                        found["title"] = !string.IsNullOrEmpty(bestTitle) ? bestTitle : cleanTitle;
+                        found["artist"] = !string.IsNullOrEmpty(bestUploader) ? bestUploader : cleanArtist;
+                        found["artwork"] = !string.IsNullOrEmpty(sThumb) ? sThumb : bestThumb;
+                        found["duration"] = Math.Round(bestDur * 1000.0, 0);
+                        found["transcodingUrl"] = audioUrl;
+                        found["permalink"] = "https://www.youtube.com/watch?v=" + bestVid;
+                        return found;
+                    }
+                }
+                catch
+                {
+                }
+            }
+
+            string[] invHosts = new string[] { "https://inv.nadeko.net", "https://invidious.nerdvpn.de" };
+            for (int h = 0; h < invHosts.Length; h++)
+            {
+                string host = invHosts[h];
+                try
+                {
+                    string searchBody = HttpGetTextFast(host + "/api/v1/search?q=" + Uri.EscapeDataString(q) + "&type=video", 4000);
+                    ArrayList items = ser.Deserialize<ArrayList>(searchBody);
+                    if (items == null) continue;
+
+                    string bestVid = "";
+                    string bestTitle = "";
+                    string bestAuthor = "";
+                    double bestDur = 0;
+                    double bestScore = -1e9;
+                    for (int i = 0; i < items.Count && i < 10; i++)
+                    {
+                        Dictionary<string, object> item = items[i] as Dictionary<string, object>;
+                        if (item == null) continue;
+                        string vid = GetDictString(item, "videoId");
+                        if (string.IsNullOrEmpty(vid)) continue;
+                        string ct = GetDictString(item, "title");
+                        string cu = GetDictString(item, "author");
+                        double dur = GetDictDouble(item, "lengthSeconds");
+                        if (dur > 0 && dur < 20) continue;
+                        string normCandT = NormalizeTrackText(ct);
+                        if (!string.IsNullOrEmpty(normTitle) && !normCandT.Contains(normTitle) && !normTitle.Contains(normCandT) && ComputeTokenOverlap(normTitle, normCandT) <= 0.0)
+                        {
+                            continue;
+                        }
+                        double sc = ComputeTokenOverlap(normTitle, normCandT) * 65.0;
+                        if (!string.IsNullOrEmpty(normArtist))
+                        {
+                            sc += Math.Max(ComputeTokenOverlap(normArtist, NormalizeTrackText(cu)), ComputeTokenOverlap(normArtist, normCandT)) * 30.0;
+                        }
+                        if (sc > bestScore)
+                        {
+                            bestScore = sc;
+                            bestVid = vid;
+                            bestTitle = ct;
+                            bestAuthor = cu;
+                            bestDur = dur;
+                        }
+                    }
+
+                    if (string.IsNullOrEmpty(bestVid)) continue;
+                    string vBody = HttpGetTextFast(host + "/api/v1/videos/" + Uri.EscapeDataString(bestVid), 4000);
+                    Dictionary<string, object> vRoot = ser.Deserialize<Dictionary<string, object>>(vBody);
+                    if (vRoot == null || !vRoot.ContainsKey("adaptiveFormats")) continue;
+                    IEnumerable fmts = vRoot["adaptiveFormats"] as IEnumerable;
+                    if (fmts == null) continue;
+
+                    string audioUrl = "";
+                    double bestRank = -1;
+                    foreach (object fObj in fmts)
+                    {
+                        Dictionary<string, object> fmt = fObj as Dictionary<string, object>;
+                        if (fmt == null) continue;
+                        string typ = GetDictString(fmt, "type").ToLowerInvariant();
+                        if (!typ.StartsWith("audio/", StringComparison.Ordinal)) continue;
+                        string u = GetDictString(fmt, "url");
+                        if (string.IsNullOrEmpty(u)) continue;
+                        double br = GetDictDouble(fmt, "bitrate") + (typ.Contains("audio/mp4") ? 500000.0 : 0.0);
+                        if (br > bestRank)
+                        {
+                            bestRank = br;
+                            audioUrl = u;
+                        }
+                    }
+                    if (!string.IsNullOrEmpty(audioUrl))
+                    {
+                        Dictionary<string, object> found = new Dictionary<string, object>();
+                        found["found"] = true;
+                        found["title"] = !string.IsNullOrEmpty(bestTitle) ? bestTitle : cleanTitle;
+                        found["artist"] = !string.IsNullOrEmpty(bestAuthor) ? bestAuthor : cleanArtist;
+                        found["artwork"] = "";
+                        found["duration"] = Math.Round(bestDur * 1000.0, 0);
+                        found["transcodingUrl"] = audioUrl;
+                        found["permalink"] = "https://www.youtube.com/watch?v=" + bestVid;
+                        return found;
+                    }
+                }
+                catch
+                {
+                }
+            }
+            return null;
+        }
+
+        internal static Dictionary<string, object> SearchUnblockedScTrackObject(string artist, string title, string clientId)
+        {
+            Dictionary<string, object> empty = new Dictionary<string, object>();
+            empty["found"] = false;
+
+            string cleanTitle = (title ?? "").Trim();
+            string cleanArtist = (artist ?? "").Trim();
+            string q1 = (cleanArtist + " " + cleanTitle).Trim();
+            string q2 = cleanTitle;
+            if (string.IsNullOrEmpty(q1) && string.IsNullOrEmpty(q2))
+            {
+                return empty;
+            }
+
+            try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; } catch { }
+
+            if (!string.IsNullOrWhiteSpace(clientId))
+            {
+                string[] queries = (!string.IsNullOrEmpty(q2) && !string.Equals(q1, q2, StringComparison.OrdinalIgnoreCase))
+                    ? new string[] { q1, q2 }
+                    : new string[] { q1 };
+
+                string normTargetTitle = NormalizeTrackText(cleanTitle);
+                string normTargetArtist = NormalizeTrackText(cleanArtist);
+                string reqLow = cleanTitle.ToLowerInvariant();
+                string[] noise = new string[] { "nightcore", "8d", "bass boosted", "sped up", "slowed", "reverb", "karaoke" };
+                JavaScriptSerializer serializer = new JavaScriptSerializer();
+
+                for (int qi = 0; qi < queries.Length; qi++)
+                {
+                    string q = queries[qi];
+                    if (string.IsNullOrEmpty(q)) continue;
+                    try
+                    {
+                        string url = "https://api-v2.soundcloud.com/search/tracks?q="
+                            + Uri.EscapeDataString(q)
+                            + "&client_id=" + Uri.EscapeDataString(clientId.Trim())
+                            + "&limit=15&linked_partitioning=1";
+
+                        string body = HttpGetTextFast(url, 6000);
+                        Dictionary<string, object> root = serializer.Deserialize<Dictionary<string, object>>(body);
+                        if (root == null || !root.ContainsKey("collection") || root["collection"] == null) continue;
+                        IEnumerable items = root["collection"] as IEnumerable;
+                        if (items == null) continue;
+
+                        Dictionary<string, object> bestTrack = null;
+                        int bestScore = -1;
+                        string bestTranscoding = "";
+                        string bestArtist = "";
+
+                        foreach (object itemObj in items)
+                        {
+                            Dictionary<string, object> t = itemObj as Dictionary<string, object>;
+                            if (t == null) continue;
+
+                            string policy = GetDictString(t, "policy");
+                            if (string.Equals(policy, "BLOCK", StringComparison.OrdinalIgnoreCase)) continue;
+                            if (GetDictBool(t, "snipped")) continue;
+                            object streamableObj;
+                            if (t.TryGetValue("streamable", out streamableObj) && streamableObj is bool && !((bool)streamableObj))
+                            {
+                                continue;
+                            }
+
+                            string candTitle = GetDictString(t, "title");
+                            if (string.IsNullOrWhiteSpace(candTitle)) continue;
+                            string normCandTitle = NormalizeTrackText(candTitle);
+                            if (!string.IsNullOrEmpty(normTargetTitle))
+                            {
+                                bool titleMatched = normCandTitle.Contains(normTargetTitle)
+                                    || normTargetTitle.Contains(normCandTitle)
+                                    || ComputeTokenOverlap(normTargetTitle, normCandTitle) >= 0.5;
+                                if (!titleMatched) continue;
+                            }
+
+                            string transcodingUrl = PickPlayableTranscodingUrl(t);
+                            if (string.IsNullOrEmpty(transcodingUrl)) continue;
+
+                            string candArtist = "";
+                            object userObj;
+                            if (t.TryGetValue("user", out userObj))
+                            {
+                                Dictionary<string, object> u = userObj as Dictionary<string, object>;
+                                if (u != null) candArtist = GetDictString(u, "username");
+                            }
+
+                            int score = 0;
+                            if (string.Equals(policy, "ALLOW", StringComparison.OrdinalIgnoreCase)) score += 3;
+                            if (normCandTitle == normTargetTitle) score += 4;
+                            else if (normCandTitle.Contains(normTargetTitle)) score += 2;
+
+                            if (!string.IsNullOrEmpty(normTargetArtist) && !string.IsNullOrEmpty(candArtist))
+                            {
+                                string normCandArtist = NormalizeTrackText(candArtist);
+                                if (normCandArtist.Contains(normTargetArtist) || normTargetArtist.Contains(normCandArtist))
+                                {
+                                    score += 4;
+                                }
+                            }
+
+                            string cl = candTitle.ToLowerInvariant();
+                            for (int ni = 0; ni < noise.Length; ni++)
+                            {
+                                if (cl.Contains(noise[ni]) && !reqLow.Contains(noise[ni])) score -= 4;
+                            }
+
+                            if (transcodingUrl.IndexOf("progressive", StringComparison.OrdinalIgnoreCase) >= 0) score += 1;
+
+                            if (score > bestScore)
+                            {
+                                bestScore = score;
+                                bestTrack = t;
+                                bestTranscoding = transcodingUrl;
+                                bestArtist = candArtist;
+                            }
+                        }
+
+                        if (bestTrack != null)
+                        {
+                            string artwork = GetDictString(bestTrack, "artwork_url");
+                            if (string.IsNullOrEmpty(artwork))
+                            {
+                                object userObj;
+                                if (bestTrack.TryGetValue("user", out userObj))
+                                {
+                                    Dictionary<string, object> u = userObj as Dictionary<string, object>;
+                                    if (u != null) artwork = GetDictString(u, "avatar_url");
+                                }
+                            }
+                            if (!string.IsNullOrEmpty(artwork))
+                            {
+                                artwork = artwork.Replace("-large.", "-t500x500.");
+                            }
+
+                            double durationMs = GetDictDouble(bestTrack, "duration");
+                            string resolvedUrl = ResolveScTranscodingUrl(bestTranscoding, clientId);
+
+                            Dictionary<string, object> found = new Dictionary<string, object>();
+                            found["found"] = true;
+                            found["title"] = GetDictString(bestTrack, "title");
+                            found["artist"] = !string.IsNullOrEmpty(bestArtist) ? bestArtist : cleanArtist;
+                            found["artwork"] = artwork ?? "";
+                            found["duration"] = Math.Round(durationMs, 0);
+                            found["transcodingUrl"] = resolvedUrl;
+                            found["permalink"] = GetDictString(bestTrack, "permalink_url");
+                            return found;
+                        }
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
+
+            Dictionary<string, object> alt = SearchPipedOrInvidiousObject(cleanArtist, cleanTitle);
+            if (alt != null) return alt;
+
+            return empty;
+        }
+
+        private static string PickPlayableTranscodingUrl(Dictionary<string, object> track)
+        {
+            object mediaObj;
+            if (track == null || !track.TryGetValue("media", out mediaObj)) return "";
+            Dictionary<string, object> media = mediaObj as Dictionary<string, object>;
+            if (media == null || !media.ContainsKey("transcodings") || media["transcodings"] == null) return "";
+
+            IEnumerable list = media["transcodings"] as IEnumerable;
+            if (list == null) return "";
+
+            string progressiveUrl = "";
+            string hlsUrl = "";
+            string fallbackUrl = "";
+
+            foreach (object tcObj in list)
+            {
+                Dictionary<string, object> tc = tcObj as Dictionary<string, object>;
+                if (tc == null) continue;
+                if (GetDictBool(tc, "snipped")) continue;
+                string url = GetDictString(tc, "url");
+                if (string.IsNullOrEmpty(url)) continue;
+
+                string proto = "";
+                object fmtObj;
+                if (tc.TryGetValue("format", out fmtObj))
+                {
+                    Dictionary<string, object> fmt = fmtObj as Dictionary<string, object>;
+                    if (fmt != null) proto = GetDictString(fmt, "protocol");
+                }
+
+                if (string.Equals(proto, "progressive", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (string.IsNullOrEmpty(progressiveUrl)) progressiveUrl = url;
+                }
+                else if (string.Equals(proto, "hls", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (string.IsNullOrEmpty(hlsUrl)) hlsUrl = url;
+                }
+                else if (string.IsNullOrEmpty(fallbackUrl))
+                {
+                    fallbackUrl = url;
+                }
+            }
+
+            if (!string.IsNullOrEmpty(progressiveUrl)) return progressiveUrl;
+            if (!string.IsNullOrEmpty(hlsUrl)) return hlsUrl;
+            return fallbackUrl;
+        }
+
+        private static string NormalizeTrackText(string s)
+        {
+            if (string.IsNullOrWhiteSpace(s)) return "";
+            StringBuilder sb = new StringBuilder(s.Length);
+            bool lastSpace = false;
+            for (int i = 0; i < s.Length; i++)
+            {
+                char ch = char.ToLowerInvariant(s[i]);
+                if (char.IsLetterOrDigit(ch))
+                {
+                    sb.Append(ch);
+                    lastSpace = false;
+                }
+                else if (!lastSpace && sb.Length > 0)
+                {
+                    sb.Append(' ');
+                    lastSpace = true;
+                }
+            }
+            return sb.ToString().Trim();
+        }
+
+        private static double ComputeTokenOverlap(string a, string b)
+        {
+            string[] ta = a.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            string[] tb = b.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (ta.Length == 0 || tb.Length == 0) return 0.0;
+
+            HashSet<string> setB = new HashSet<string>(tb, StringComparer.OrdinalIgnoreCase);
+            int matched = 0;
+            for (int i = 0; i < ta.Length; i++)
+            {
+                if (setB.Contains(ta[i])) matched++;
+            }
+            return (double)matched / (double)Math.Min(ta.Length, tb.Length);
+        }
+
+        private static string GetDictString(Dictionary<string, object> dict, string key)
+        {
+            object val;
+            if (dict != null && dict.TryGetValue(key, out val) && val != null)
+            {
+                return Convert.ToString(val, CultureInfo.InvariantCulture);
+            }
+            return "";
+        }
+
+        private static bool GetDictBool(Dictionary<string, object> dict, string key)
+        {
+            object val;
+            if (dict != null && dict.TryGetValue(key, out val) && val != null)
+            {
+                if (val is bool) return (bool)val;
+                bool parsed;
+                if (bool.TryParse(Convert.ToString(val, CultureInfo.InvariantCulture), out parsed)) return parsed;
+            }
+            return false;
         }
 
         private static Socket ConnectTcpWithTimeout(string host, int port, int timeoutMs)
@@ -1306,6 +2221,11 @@ namespace SoundCloudDesktop
 
         private static Socket ConnectViaCustomProxy(string proxyUrl, string targetHost, int targetPort)
         {
+            return ConnectViaCustomProxyWithTimeout(proxyUrl, targetHost, targetPort, ConnectTimeoutMs);
+        }
+
+        private static Socket ConnectViaCustomProxyWithTimeout(string proxyUrl, string targetHost, int targetPort, int timeoutMs)
+        {
             ParsedProxyUrl parsed;
             string err;
             if (!TryParseCustomProxyUrl(proxyUrl, out parsed, out err))
@@ -1313,12 +2233,12 @@ namespace SoundCloudDesktop
                 throw new ArgumentException(err);
             }
 
-            Socket sock = ConnectTcpWithTimeout(parsed.Host, parsed.Port, ConnectTimeoutMs);
+            Socket sock = ConnectTcpWithTimeout(parsed.Host, parsed.Port, timeoutMs);
             try
             {
                 sock.NoDelay = true;
-                sock.ReceiveTimeout = ReadTimeoutMs;
-                sock.SendTimeout = ConnectTimeoutMs;
+                sock.ReceiveTimeout = timeoutMs;
+                sock.SendTimeout = timeoutMs;
 
                 if (parsed.IsSocks5)
                 {

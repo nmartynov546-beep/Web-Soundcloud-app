@@ -68,7 +68,35 @@ namespace SoundCloudDesktop
                 true,
                 0x0E1722, 0x091018, 0x1E3044, 0x22B8CF,
                 0xE6F1FA, 0x85A1BA, 0x19293B, 0x233A52,
-                0x111C29, 0x1D3045, 0x29415C, 0xE8F3FC, 0x7A96B0)
+                0x111C29, 0x1D3045, 0x29415C, 0xE8F3FC, 0x7A96B0),
+            Create(
+                "aurawave",
+                "AuraWave Midnight",
+                true,
+                0x13131C, 0x0E0E14, 0x28283A, 0xA855F7,
+                0xF0F0F7, 0x9898B0, 0x1F1F2E, 0x2D2D42,
+                0x161622, 0x242436, 0x2E2E44, 0xF0F0F7, 0x9898B0),
+            Create(
+                "retro",
+                "Retro Synth / 80s Cassette",
+                true,
+                0x1B1222, 0x130C1A, 0x42284E, 0xFF7A2F,
+                0xFFF1DF, 0xC7A899, 0x2A1B36, 0x3A254A,
+                0x1E1426, 0x2E1F3B, 0x4A2E58, 0xFFF1DF, 0xC7A899),
+            Create(
+                "snoop",
+                "Snoop Dogg / West Coast Gold",
+                true,
+                0x0D1A14, 0x08120D, 0x244032, 0xF5C542,
+                0xF4F8EC, 0x97B3A2, 0x162B21, 0x213E30,
+                0x0F1F18, 0x193226, 0x2A4B3A, 0xF4F8EC, 0x97B3A2),
+            Create(
+                "yandex",
+                "\u041C\u043E\u044F \u0432\u043E\u043B\u043D\u0430 (Yandex Pulse)",
+                true,
+                0x141418, 0x0C0C0F, 0x2A2A32, 0xFFCC00,
+                0xF7F7FA, 0x9B9BA8, 0x22222A, 0x2E2E38,
+                0x18181D, 0x26262E, 0x343440, 0xF7F7FA, 0x9B9BA8)
         };
 
         public static ThemeDefinition GetById(string id)

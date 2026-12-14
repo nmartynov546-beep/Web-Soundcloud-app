@@ -30,6 +30,7 @@ namespace SoundCloudDesktop
         public bool DohEnabled = true;
         public string CustomProxy = "";
         public string ProxyScope = "soundcloud";
+        public bool AutoRegionUnlock = true;
 
         public static string AppDataRoot
         {
@@ -124,6 +125,7 @@ namespace SoundCloudDesktop
                 {
                     s.ProxyScope = NormalizeProxyScope(proxyScope);
                 }
+                s.AutoRegionUnlock = ReadBool(map, "AutoRegionUnlock", true);
             }
             catch
             {
@@ -166,6 +168,7 @@ namespace SoundCloudDesktop
                     sb.AppendLine("CustomProxy=" + CustomProxy.Trim());
                 }
                 sb.AppendLine("ProxyScope=" + NormalizeProxyScope(ProxyScope));
+                sb.AppendLine("AutoRegionUnlock=" + AutoRegionUnlock);
                 File.WriteAllText(SettingsPath, sb.ToString(), Encoding.UTF8);
             }
             catch
