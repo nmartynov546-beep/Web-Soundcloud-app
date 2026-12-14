@@ -2723,10 +2723,12 @@ namespace SoundCloudDesktop
             if (!string.IsNullOrEmpty(cfg.CustomProxy) && ShouldUseCustomProxy(host, cfg.ProxyScope))
             {
                 Socket customUpstream = null;
+                bool sent200 = false;
                 try
                 {
                     customUpstream = ConnectViaCustomProxy(cfg.CustomProxy, host, port);
                     SendAll(client, Encoding.ASCII.GetBytes("HTTP/1.1 200 Connection Established\r\n\r\n"));
+                    sent200 = true;
                     client.ReceiveTimeout = 0;
                     client.SendTimeout = 0;
                     if (leftover != null && leftover.Length > 0)
@@ -2739,8 +2741,10 @@ namespace SoundCloudDesktop
                 catch
                 {
                     CloseQuiet(customUpstream);
-                    TrySendAscii(client, "HTTP/1.1 502 Bad Gateway\r\n\r\n");
-                    return false;
+                    if (sent200)
+                    {
+                        return false;
+                    }
                 }
             }
 
@@ -2947,9 +2951,18 @@ namespace SoundCloudDesktop
             {
                 if (useCustom)
                 {
-                    upstream = ConnectViaCustomProxy(cfg.CustomProxy, host, port);
+                    try
+                    {
+                        upstream = ConnectViaCustomProxy(cfg.CustomProxy, host, port);
+                    }
+                    catch
+                    {
+                        CloseQuiet(upstream);
+                        upstream = null;
+                        useCustom = false;
+                    }
                 }
-                else
+                if (upstream == null)
                 {
                     List<IPAddress> ips = ResolveHost(host, port, cfg.DohEnabled);
                     for (int i = 0; i < ips.Count && i < 2; i++)

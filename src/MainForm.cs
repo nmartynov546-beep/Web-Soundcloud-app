@@ -2127,7 +2127,7 @@ namespace SoundCloudDesktop
                 }
 
                 BypassProxy.AutoUnlockResult found = BypassProxy.AutoDetectAndApplyLocalProxy(excludePort);
-                if (!found.Found)
+                if (!found.Found && !onlyIfRestricted)
                 {
                     found = BypassProxy.ProbeForeignProxies();
                 }
@@ -2141,13 +2141,24 @@ namespace SoundCloudDesktop
                         BeginInvoke((MethodInvoker)delegate
                         {
                             if (IsDisposed) return;
-                            if (!onlyIfRestricted || string.IsNullOrEmpty(_settings.CustomProxy))
+                            bool isLocal = string.Equals(found.Source, "local", StringComparison.OrdinalIgnoreCase);
+                            if (isLocal)
                             {
-                                _settings.CustomProxy = found.ProxyUrl;
-                                _settings.ProxyScope = "soundcloud";
-                                _settings.Save();
-                                UpdateBypassConfig();
-                                UpdateUiState();
+                                if (!onlyIfRestricted || string.IsNullOrEmpty(_settings.CustomProxy))
+                                {
+                                    _settings.CustomProxy = found.ProxyUrl;
+                                    _settings.ProxyScope = "soundcloud";
+                                    _settings.Save();
+                                    UpdateBypassConfig();
+                                    UpdateUiState();
+                                }
+                            }
+                            else if (_bypassProxy != null)
+                            {
+                                BypassConfig liveCfg = BypassConfig.FromSettings(_settings);
+                                liveCfg.CustomProxy = found.ProxyUrl;
+                                liveCfg.ProxyScope = "soundcloud";
+                                _bypassProxy.UpdateConfig(liveCfg);
                             }
                             EmitRegionStatus(true, found.Country, found.Ip, true, "", found.ProxyUrl);
                         });
