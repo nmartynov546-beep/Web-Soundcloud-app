@@ -21,6 +21,87 @@ namespace SoundCloudDesktop
     if (typeof window.__scDesktopAudioQuality !== 'string') {
         window.__scDesktopAudioQuality = 'high';
     }
+    if (typeof window.__awUserPaused !== 'boolean') {
+        window.__awUserPaused = false;
+    }
+
+    function isAnyPlaybackActive() {
+        try {
+            if (window.__scEngineState && window.__scEngineState.active) {
+                const ea = document.getElementById('aw-engine-audio');
+                if (ea && !ea.paused && !ea.ended) return true;
+            }
+            const pb = document.querySelector('.playControls__play.playing, .playControl.playing');
+            if (pb) return true;
+            const medias = document.querySelectorAll('audio, video');
+            for (let i = 0; i < medias.length; i++) {
+                if (medias[i] && !medias[i].paused && !medias[i].ended) return true;
+            }
+        } catch (_) {}
+        return false;
+    }
+
+    // Guard navigator.mediaSession so OS/SMTC/YouTube audio-focus events never toggle a paused track back into playing
+    (function installMediaSessionGuard() {
+        try {
+            const ms = navigator.mediaSession;
+            if (!ms || typeof ms.setActionHandler !== 'function' || ms.__awMsGuarded) return;
+            ms.__awMsGuarded = true;
+            const origSetHandler = ms.setActionHandler.bind(ms);
+            const rawHandlers = Object.create(null);
+
+            function strictPauseHandler(details) {
+                window.__awUserPaused = true;
+                try { ms.playbackState = 'paused'; } catch (_) {}
+                if (window.__scEngineState && window.__scEngineState.active) {
+                    const ea = document.getElementById('aw-engine-audio');
+                    if (ea && !ea.paused) {
+                        try { ea.pause(); } catch (_) {}
+                    }
+                    return;
+                }
+                if (!isAnyPlaybackActive()) return;
+                const fn = rawHandlers.pause || rawHandlers.stop;
+                if (typeof fn === 'function') {
+                    try { fn(details); } catch (_) {}
+                }
+                try {
+                    const medias = document.querySelectorAll('audio, video');
+                    for (let i = 0; i < medias.length; i++) {
+                        if (medias[i] && !medias[i].paused) medias[i].pause();
+                    }
+                } catch (_) {}
+            }
+
+            function safePlayHandler(details) {
+                if (isAnyPlaybackActive()) return;
+                if (window.__awUserPaused && !document.hasFocus()) return;
+                window.__awUserPaused = false;
+                if (window.__scEngineState && window.__scEngineState.active) {
+                    const ea = document.getElementById('aw-engine-audio');
+                    if (ea && ea.paused) {
+                        try { ea.play().catch(function () {}); } catch (_) {}
+                    }
+                    return;
+                }
+                const fn = rawHandlers.play;
+                if (typeof fn === 'function') {
+                    try { fn(details); } catch (_) {}
+                }
+            }
+
+            ms.setActionHandler = function (action, handler) {
+                rawHandlers[action] = handler;
+                if (action === 'pause' || action === 'stop') {
+                    return origSetHandler(action, handler ? strictPauseHandler : null);
+                }
+                if (action === 'play') {
+                    return origSetHandler(action, handler ? safePlayHandler : null);
+                }
+                return origSetHandler(action, handler);
+            };
+        } catch (_) {}
+    })();
 
     function normalizeThemeId(themeId) {
         if (typeof themeId !== 'string') return 'original';
@@ -1748,7 +1829,7 @@ namespace SoundCloudDesktop
                     savedVolumes.set(m, { muted: m.muted, volume: m.volume });
                 }
                 m.muted = true;
-                if (isFinite(m.duration) && m.duration > 0.2 && m.currentTime < m.duration - 0.15) {
+                if (!m.paused && isFinite(m.duration) && m.duration > 0.2 && m.currentTime < m.duration - 0.15) {
                     try { m.currentTime = m.duration - 0.05; } catch (_) {}
                 }
             } else if (savedVolumes.has(m)) {
@@ -1758,7 +1839,7 @@ namespace SoundCloudDesktop
                 m.volume = prev.volume;
             }
         }
-        if (adPlaying) {
+        if (adPlaying && isAnyPlaybackActive()) {
             const nextBtn = document.querySelector('.skipControl__next:not(.disabled)');
             if (nextBtn) nextBtn.click();
         }
@@ -1958,20 +2039,26 @@ namespace SoundCloudDesktop
             });
             engineAudio.addEventListener('play', function () {
                 if (!engineState.active) return;
+                window.__awUserPaused = false;
                 engineState.playing = true;
+                try { if (navigator.mediaSession) navigator.mediaSession.playbackState = 'playing'; } catch (_) {}
                 syncWaveModalUi();
                 syncNativePlayerBar();
                 pushStateIfChanged(true);
             });
             engineAudio.addEventListener('pause', function () {
                 if (!engineState.active) return;
+                if (!isSwitchingTrack && !engineAudio.ended) {
+                    window.__awUserPaused = true;
+                }
                 engineState.playing = false;
+                try { if (navigator.mediaSession) navigator.mediaSession.playbackState = 'paused'; } catch (_) {}
                 syncWaveModalUi();
                 syncNativePlayerBar();
                 pushStateIfChanged(true);
             });
             engineAudio.addEventListener('ended', function () {
-                if (!engineState.active || isSwitchingTrack) return;
+                if (!engineState.active || isSwitchingTrack || window.__awUserPaused) return;
                 if (engineState.mode === 'wave') {
                     waveNext();
                 } else if (engineState.mode === 'shuffle' && smartShuffle.enabled) {
@@ -1982,11 +2069,17 @@ namespace SoundCloudDesktop
                 }
             });
             engineAudio.addEventListener('error', function () {
-                if (isSwitchingTrack || !engineState.active) return;
+                if (isSwitchingTrack || !engineState.active || engineAudio.paused || !engineState.playing || window.__awUserPaused) return;
                 if (engineState.mode === 'wave') {
-                    setTimeout(function () { waveNext(); }, 450);
+                    setTimeout(function () {
+                        if (isSwitchingTrack || !engineState.active || window.__awUserPaused) return;
+                        waveNext();
+                    }, 450);
                 } else if (engineState.mode === 'shuffle' && smartShuffle.enabled) {
-                    setTimeout(function () { smartShuffle.next(); }, 450);
+                    setTimeout(function () {
+                        if (isSwitchingTrack || !engineState.active || window.__awUserPaused) return;
+                        smartShuffle.next();
+                    }, 450);
                 }
             });
         }
@@ -3459,7 +3552,13 @@ namespace SoundCloudDesktop
         state: engineState,
         togglePlay: function () {
             if (engineState.active && engineAudio) {
-                if (engineAudio.paused) engineAudio.play(); else engineAudio.pause();
+                if (engineAudio.paused) {
+                    window.__awUserPaused = false;
+                    engineAudio.play();
+                } else {
+                    window.__awUserPaused = true;
+                    engineAudio.pause();
+                }
                 return true;
             }
             return false;
@@ -3513,6 +3612,11 @@ namespace SoundCloudDesktop
         hookShuffleControls();
         scanGeoBlockedCards();
         const st = getTrackState();
+        try {
+            if (navigator.mediaSession && st.title) {
+                navigator.mediaSession.playbackState = st.playing ? 'playing' : 'paused';
+            }
+        } catch (_) {}
         const sig = [st.playing, st.title, st.artist, st.trackUrl, st.artworkUrl, st.pageUrl].join('|');
         if (force || sig !== lastSig) {
             lastSig = sig;
@@ -3565,10 +3669,14 @@ namespace SoundCloudDesktop
                 return;
             }
             const btn = document.querySelector('.playControl');
-            if (btn) btn.click();
+            if (btn) {
+                window.__awUserPaused = btn.classList.contains('playing');
+                btn.click();
+            }
             setTimeout(function () { pushStateIfChanged(true); }, 120);
         },
         next: function () {
+            window.__awUserPaused = false;
             if (window.__scSmartEngine && window.__scSmartEngine.next()) {
                 setTimeout(function () { pushStateIfChanged(true); }, 180);
                 return;
@@ -3578,6 +3686,7 @@ namespace SoundCloudDesktop
             setTimeout(function () { pushStateIfChanged(true); }, 180);
         },
         prev: function () {
+            window.__awUserPaused = false;
             if (window.__scSmartEngine && window.__scSmartEngine.prev()) {
                 setTimeout(function () { pushStateIfChanged(true); }, 180);
                 return;

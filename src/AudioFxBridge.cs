@@ -287,6 +287,11 @@
       el.addEventListener('loadedmetadata', () => {
         hookMediaElement(el);
       });
+      el.addEventListener('pause', () => {
+        if (!el.ended && !(isFinite(el.duration) && el.duration > 0 && el.currentTime >= el.duration - 0.5) && !window.__awPausingOthers && document.hasFocus()) {
+          window.__awUserPaused = true;
+        }
+      });
       el.addEventListener('error', () => {
         if (el.__awAutoCors && !el.__awCorsFailed && !hookedMedia.has(el)) {
           const curSrc = el.currentSrc || el.src || '';
@@ -294,8 +299,10 @@
             el.__awCorsFailed = true;
             el.__awAutoCors = false;
             try {
+              const wasPaused = el.paused;
               el.removeAttribute('crossorigin');
               el.crossOrigin = null;
+              if (wasPaused) el.autoplay = false;
               el.load();
             } catch (_) {}
           }
@@ -400,6 +407,7 @@
   };
 
   window.__awPauseAllExcept = function (keepEl) {
+    window.__awPausingOthers = true;
     try {
       activeMedia.forEach(el => {
         if (el && el !== keepEl && !el.paused) {
@@ -411,11 +419,17 @@
           try { el.pause(); } catch (_) {}
         }
       });
-    } catch (_) {}
+    } catch (_) {} finally {
+      window.__awPausingOthers = false;
+    }
   };
 
   const origPlay = HTMLMediaElement.prototype.play;
   HTMLMediaElement.prototype.play = function () {
+    if (window.__awUserPaused && !document.hasFocus()) {
+      return Promise.resolve();
+    }
+    window.__awUserPaused = false;
     window.__awPauseAllExcept(this);
     if (this && this.id !== 'aw-engine-audio' && window.__scEngineState && window.__scEngineState.active) {
       window.__scEngineState.active = false;
@@ -481,6 +495,7 @@
   }
 
   function pausePlayback() {
+    window.__awUserPaused = true;
     let pausedAny = false;
     activeMedia.forEach(el => {
       try {
