@@ -31,6 +31,8 @@ namespace SoundCloudDesktop
         public string CustomProxy = "";
         public string ProxyScope = "soundcloud";
         public bool AutoRegionUnlock = true;
+        public bool DiscordRpcEnabled = true;
+        public bool GlobalHotkeysEnabled = true;
 
         public static string AppDataRoot
         {
@@ -126,6 +128,8 @@ namespace SoundCloudDesktop
                     s.ProxyScope = NormalizeProxyScope(proxyScope);
                 }
                 s.AutoRegionUnlock = ReadBool(map, "AutoRegionUnlock", true);
+                s.DiscordRpcEnabled = ReadBool(map, "DiscordRpcEnabled", true);
+                s.GlobalHotkeysEnabled = ReadBool(map, "GlobalHotkeysEnabled", true);
             }
             catch
             {
@@ -169,6 +173,8 @@ namespace SoundCloudDesktop
                 }
                 sb.AppendLine("ProxyScope=" + NormalizeProxyScope(ProxyScope));
                 sb.AppendLine("AutoRegionUnlock=" + AutoRegionUnlock);
+                sb.AppendLine("DiscordRpcEnabled=" + DiscordRpcEnabled);
+                sb.AppendLine("GlobalHotkeysEnabled=" + GlobalHotkeysEnabled);
                 File.WriteAllText(SettingsPath, sb.ToString(), Encoding.UTF8);
             }
             catch

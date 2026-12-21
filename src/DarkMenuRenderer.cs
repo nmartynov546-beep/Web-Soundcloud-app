@@ -34,7 +34,7 @@ namespace SoundCloudDesktop
         public override Color MenuItemPressedGradientBegin { get { return _bgHover; } }
         public override Color MenuItemPressedGradientMiddle { get { return _bgHover; } }
         public override Color MenuItemPressedGradientEnd { get { return _bg; } }
-        public override Color MenuItemBorder { get { return _accent; } }
+        public override Color MenuItemBorder { get { return _bgHover; } }
         public override Color MenuBorder { get { return _border; } }
         public override Color ToolStripDropDownBackground { get { return _bg; } }
         public override Color ImageMarginGradientBegin { get { return _bg; } }

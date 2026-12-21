@@ -807,16 +807,15 @@ namespace SoundCloudDesktop
                 display: inline-flex;
                 align-items: center;
                 gap: 6px;
-                padding: 6px 13px;
+                padding: 6px 12px;
                 margin: 6px 0;
-                border-radius: 999px;
-                border: 1px solid rgba(var(--sc-accent-rgb, 168, 85, 247), 0.72);
-                background: linear-gradient(135deg, rgba(var(--sc-accent-rgb, 168, 85, 247), 0.92), rgba(236, 72, 153, 0.88));
+                border-radius: 5px;
+                border: 1px solid transparent;
+                background: var(--sc-accent, #a855f7);
                 color: #ffffff !important;
-                font: 700 12px 'Segoe UI', sans-serif;
+                font: 600 12px 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
                 cursor: pointer;
-                box-shadow: 0 6px 20px rgba(var(--sc-accent-rgb, 168, 85, 247), 0.42);
-                transition: transform .16s ease, box-shadow .16s ease, filter .16s ease;
+                transition: filter .12s ease;
                 z-index: 99 !important;
                 position: relative;
                 pointer-events: auto !important;
@@ -825,9 +824,7 @@ namespace SoundCloudDesktop
                 pointer-events: none;
             }
             .aw-unblock-btn:hover {
-                transform: translateY(-1px) scale(1.03);
-                filter: brightness(1.08);
-                box-shadow: 0 8px 26px rgba(var(--sc-accent-rgb, 168, 85, 247), 0.58);
+                filter: brightness(1.06);
             }
             .aw-unblock-btn.busy {
                 opacity: 0.75;
@@ -841,22 +838,22 @@ namespace SoundCloudDesktop
                 display: none;
                 align-items: center;
                 gap: 8px;
-                padding: 10px 16px;
-                border-radius: 999px;
-                border: 1px solid rgba(var(--sc-accent-rgb, 168, 85, 247), 0.78);
-                background: linear-gradient(135deg, rgba(var(--sc-accent-rgb, 168, 85, 247), 0.95), rgba(236, 72, 153, 0.92));
+                padding: 8px 14px;
+                border-radius: 6px;
+                border: 1px solid rgba(255, 255, 255, 0.08);
+                background: var(--sc-accent, #a855f7);
                 color: #ffffff !important;
-                font: 700 12.5px 'Segoe UI', sans-serif;
+                font: 600 12.5px 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
                 cursor: pointer;
                 pointer-events: auto !important;
-                box-shadow: 0 10px 30px rgba(0, 0, 0, 0.48), 0 0 22px rgba(var(--sc-accent-rgb, 168, 85, 247), 0.48);
-                transition: transform .16s ease, box-shadow .16s ease;
+                box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+                transition: filter .12s ease;
             }
             #aw-page-unlock-fab.on {
                 display: inline-flex;
             }
             #aw-page-unlock-fab:hover {
-                transform: translateY(-2px) scale(1.03);
+                filter: brightness(1.06);
             }
             .aw-shuffle-pill {
                 display: inline-flex;
@@ -864,23 +861,25 @@ namespace SoundCloudDesktop
                 gap: 5px;
                 height: 26px;
                 padding: 0 10px;
-                border-radius: 999px;
-                border: 1px solid var(--sc-border, #2d2d2d);
-                background: var(--sc-surface-2, #222);
-                color: var(--sc-muted, #9a9aa2);
-                font: 700 11px 'Segoe UI', sans-serif;
+                border-radius: 5px;
+                border: 1px solid rgba(255, 255, 255, 0.08);
+                background: rgba(255, 255, 255, 0.05);
+                color: var(--sc-muted, #b4b4bc);
+                font: 500 11.5px 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
                 cursor: pointer;
                 flex-shrink: 0;
                 white-space: nowrap;
                 position: relative;
                 z-index: 25;
-                transition: all .16s ease;
+                transition: background .12s ease, border-color .12s ease;
+            }
+            .aw-shuffle-pill:hover {
+                background: rgba(255, 255, 255, 0.08);
             }
             .aw-shuffle-pill.on {
-                border-color: var(--sc-accent, #a855f7);
-                background: rgba(var(--sc-accent-rgb, 168, 85, 247), 0.22);
-                color: var(--sc-text, #fff);
-                box-shadow: 0 0 12px rgba(var(--sc-accent-rgb, 168, 85, 247), 0.35);
+                border-color: transparent;
+                background: var(--sc-accent, #a855f7);
+                color: #fff;
             }
             #aw-wave-modal {
                 position: fixed;
@@ -889,21 +888,20 @@ namespace SoundCloudDesktop
                 display: none;
                 align-items: center;
                 justify-content: center;
-                background: rgba(8, 8, 14, 0.76);
-                backdrop-filter: blur(22px) saturate(1.4);
-                font-family: 'Inter', 'Segoe UI', sans-serif;
-                color: var(--sc-text, #fff);
+                background: rgba(0, 0, 0, 0.56);
+                font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+                color: var(--sc-text, #f3f3f3);
             }
             #aw-wave-modal.on { display: flex; }
             .aw-wave-box {
                 width: min(860px, 94vw);
                 max-height: 90vh;
                 overflow-y: auto;
-                background: rgba(var(--sc-bg-rgb, 14, 14, 20), 0.92);
-                border: 1px solid rgba(var(--sc-accent-rgb, 168, 85, 247), 0.38);
-                border-radius: 24px;
-                padding: 22px 26px;
-                box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+                background: #2c2c2c;
+                border: 1px solid rgba(255, 255, 255, 0.08);
+                border-radius: 8px;
+                padding: 20px 24px;
+                box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
                 display: flex;
                 flex-direction: column;
                 gap: 16px;
@@ -915,31 +913,31 @@ namespace SoundCloudDesktop
                 gap: 12px;
             }
             .aw-wave-title {
-                font-size: 20px;
-                font-weight: 800;
-                letter-spacing: -0.02em;
+                font-size: 18px;
+                font-weight: 600;
+                letter-spacing: 0;
                 display: flex;
                 align-items: center;
                 gap: 10px;
             }
             .aw-wave-badge {
                 font-size: 10px;
-                font-weight: 800;
+                font-weight: 600;
                 text-transform: uppercase;
-                padding: 3px 9px;
-                border-radius: 999px;
-                background: rgba(var(--sc-accent-rgb, 168, 85, 247), 0.22);
-                color: var(--sc-accent, #a855f7);
-                border: 1px solid rgba(var(--sc-accent-rgb, 168, 85, 247), 0.45);
+                padding: 3px 8px;
+                border-radius: 5px;
+                background: rgba(255, 255, 255, 0.06);
+                color: var(--sc-text, #f3f3f3);
+                border: 1px solid rgba(255, 255, 255, 0.08);
             }
             .aw-wave-hero {
                 display: grid;
                 grid-template-columns: 200px 1fr;
                 gap: 22px;
                 align-items: center;
-                background: rgba(255, 255, 255, 0.03);
-                border: 1px solid var(--sc-border, #28283a);
-                border-radius: 18px;
+                background: rgba(255, 255, 255, 0.04);
+                border: 1px solid rgba(255, 255, 255, 0.06);
+                border-radius: 6px;
                 padding: 16px;
             }
             .aw-wave-orb-wrap {
@@ -958,18 +956,17 @@ namespace SoundCloudDesktop
             }
             .aw-wave-orb-btn {
                 position: absolute;
-                width: 58px;
-                height: 58px;
+                width: 56px;
+                height: 56px;
                 border-radius: 50%;
-                border: 1px solid rgba(255, 255, 255, 0.35);
-                background: rgba(12, 12, 18, 0.72);
+                border: 1px solid rgba(255, 255, 255, 0.14);
+                background: rgba(32, 32, 32, 0.86);
                 color: #fff;
                 font-size: 20px;
                 cursor: pointer;
-                backdrop-filter: blur(10px);
-                transition: transform .15s ease;
+                transition: background .12s ease;
             }
-            .aw-wave-orb-btn:hover { transform: scale(1.08); }
+            .aw-wave-orb-btn:hover { background: rgba(44, 44, 44, 0.94); }
             .aw-wave-now {
                 display: flex;
                 flex-direction: column;
@@ -984,22 +981,22 @@ namespace SoundCloudDesktop
             .aw-wave-art {
                 width: 58px;
                 height: 58px;
-                border-radius: 12px;
-                background: var(--sc-surface-2, #222) center/cover no-repeat;
-                border: 1px solid var(--sc-border, #333);
+                border-radius: 6px;
+                background: #202020 center/cover no-repeat;
+                border: 1px solid rgba(255, 255, 255, 0.08);
                 flex-shrink: 0;
             }
             .aw-wave-meta { min-width: 0; flex: 1; }
             .aw-wave-tt {
-                font-size: 17px;
-                font-weight: 800;
+                font-size: 16px;
+                font-weight: 600;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
             }
             .aw-wave-ar {
                 font-size: 13px;
-                color: var(--sc-muted, #9898b0);
+                color: var(--sc-muted, #a0a0a8);
                 margin-top: 2px;
                 white-space: nowrap;
                 overflow: hidden;
@@ -1012,27 +1009,30 @@ namespace SoundCloudDesktop
             }
             .aw-wave-btn {
                 padding: 7px 14px;
-                border-radius: 999px;
-                border: 1px solid var(--sc-border, #2d2d3a);
-                background: var(--sc-surface-2, #1f1f2e);
-                color: var(--sc-text, #fff);
-                font: 700 12px 'Inter', 'Segoe UI', sans-serif;
+                border-radius: 5px;
+                border: 1px solid rgba(255, 255, 255, 0.08);
+                background: rgba(255, 255, 255, 0.05);
+                color: var(--sc-text, #f3f3f3);
+                font: 500 12px 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
                 cursor: pointer;
-                transition: all .15s ease;
+                transition: background .12s ease, border-color .12s ease;
             }
             .aw-wave-btn:hover {
-                border-color: var(--sc-accent, #a855f7);
-                transform: translateY(-1px);
+                background: rgba(255, 255, 255, 0.08);
+            }
+            .aw-wave-btn:active {
+                background: rgba(255, 255, 255, 0.03);
             }
             .aw-wave-btn.pri {
                 background: var(--sc-accent, #a855f7);
                 color: var(--sc-accent-text, #fff);
                 border-color: transparent;
+                font-weight: 600;
             }
             .aw-wave-btn.liked {
-                border-color: #ec4899;
-                color: #ec4899;
-                background: rgba(236, 72, 153, 0.16);
+                border-color: rgba(236, 72, 153, 0.45);
+                color: #f472b6;
+                background: rgba(236, 72, 153, 0.12);
             }
             .aw-wave-filters {
                 display: flex;
@@ -1048,27 +1048,30 @@ namespace SoundCloudDesktop
             .aw-wave-flbl {
                 width: 96px;
                 font-size: 11px;
-                font-weight: 700;
+                font-weight: 600;
                 text-transform: uppercase;
-                letter-spacing: 0.05em;
-                color: var(--sc-muted, #9898b0);
+                letter-spacing: 0.04em;
+                color: var(--sc-muted, #a0a0a8);
                 flex-shrink: 0;
             }
             .aw-wave-chip {
                 padding: 5px 12px;
-                border-radius: 999px;
-                border: 1px solid var(--sc-border, #2d2d3a);
-                background: rgba(255, 255, 255, 0.04);
-                color: var(--sc-text, #eee);
-                font: 600 12px 'Inter', 'Segoe UI', sans-serif;
+                border-radius: 5px;
+                border: 1px solid rgba(255, 255, 255, 0.08);
+                background: rgba(255, 255, 255, 0.05);
+                color: var(--sc-text, #f3f3f3);
+                font: 500 12px 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
                 cursor: pointer;
-                transition: all .15s ease;
+                transition: background .12s ease, border-color .12s ease;
+            }
+            .aw-wave-chip:hover {
+                background: rgba(255, 255, 255, 0.08);
             }
             .aw-wave-chip.on {
                 background: var(--sc-accent, #a855f7);
                 color: var(--sc-accent-text, #fff);
                 border-color: transparent;
-                box-shadow: 0 4px 14px rgba(var(--sc-accent-rgb, 168, 85, 247), 0.38);
+                font-weight: 600;
             }
             .aw-wave-stat {
                 font-size: 11.5px;
@@ -1186,6 +1189,7 @@ namespace SoundCloudDesktop
                 title: eng.title || '',
                 artist: eng.artist || '',
                 trackUrl: eng.permalink || location.href,
+                artworkUrl: eng.artwork || '',
                 pageUrl: location.href,
                 canGoBack: history.length > 1
             };
@@ -1198,10 +1202,15 @@ namespace SoundCloudDesktop
         let title = '';
         let artist = '';
         let trackUrl = '';
+        let artworkUrl = '';
 
         if (navigator.mediaSession && navigator.mediaSession.metadata) {
             title = navigator.mediaSession.metadata.title || '';
             artist = navigator.mediaSession.metadata.artist || '';
+            const arts = navigator.mediaSession.metadata.artwork;
+            if (arts && arts.length) {
+                artworkUrl = arts[arts.length - 1].src || '';
+            }
         }
 
         if (!title && titleEl) {
@@ -1213,6 +1222,14 @@ namespace SoundCloudDesktop
         if (titleEl && titleEl.href) {
             trackUrl = titleEl.href;
         }
+        if (!artworkUrl) {
+            const artEl = document.querySelector('.playbackSoundBadge__avatar .sc-artwork, .playbackSoundBadge__avatar span[style*=background-image]');
+            if (artEl) {
+                const bg = artEl.style.backgroundImage || getComputedStyle(artEl).backgroundImage || '';
+                const m = /url\([""']?([^""')]+)[""']?\)/i.exec(bg);
+                if (m && m[1]) artworkUrl = upscaleArtUrl(m[1]);
+            }
+        }
 
         return {
             type: 'playerState',
@@ -1220,6 +1237,7 @@ namespace SoundCloudDesktop
             title: title,
             artist: artist,
             trackUrl: trackUrl,
+            artworkUrl: artworkUrl,
             pageUrl: location.href,
             canGoBack: history.length > 1
         };
@@ -1276,18 +1294,30 @@ namespace SoundCloudDesktop
         const id = String(t.id || t.urn || t.permalink_url || t.title);
         const artist = (t.user && t.user.username) ? t.user.username : (t.publisher_metadata && t.publisher_metadata.artist ? t.publisher_metadata.artist : '');
         const art = upscaleArtUrl(t.artwork_url || (t.user && t.user.avatar_url) || '');
+        const wfUrl = String(t.waveform_url || '');
         const trans = (t.media && Array.isArray(t.media.transcodings)) ? t.media.transcodings : [];
         const pol = typeof t.policy === 'string' ? t.policy.toUpperCase() : 'ALLOW';
         const mon = typeof t.monetization_model === 'string' ? t.monetization_model.toUpperCase() : '';
         const blocked = (pol === 'BLOCK') || (trans.length === 0 && mon === 'BLACKBOX');
+        const perm = String(t.permalink_url || '');
+        const normTitle = String(t.title || '');
+        if (wfUrl) {
+            const wmap = window.__awWaveMap = window.__awWaveMap || Object.create(null);
+            if (perm) {
+                wmap[perm] = wfUrl;
+                try { wmap[new URL(perm, 'https://soundcloud.com').pathname] = wfUrl; } catch (_) {}
+            }
+            if (normTitle) wmap[normTitle.toLowerCase()] = wfUrl;
+        }
         return {
             id: id,
             numId: Number(t.id) || 0,
-            title: String(t.title || ''),
+            title: normTitle,
             artist: String(artist || ''),
             artwork: art,
+            waveformUrl: wfUrl,
             duration: (Number(t.duration) || 0) / 1000,
-            permalink: String(t.permalink_url || ''),
+            permalink: perm,
             genre: String(t.genre || ''),
             tagList: String(t.tag_list || ''),
             transcodings: trans,
@@ -1761,6 +1791,7 @@ namespace SoundCloudDesktop
                 }
             }
         } catch (_) {}
+        if (window.__awSetAllVolume) window.__awSetAllVolume(v, !!engineMuted);
         try {
             window.dispatchEvent(new CustomEvent('aurawave-volume-changed', {
                 detail: { volume: v, muted: !!engineMuted }
@@ -1972,7 +2003,11 @@ namespace SoundCloudDesktop
     }
 
     function syncNativePlayerBar() {
-        if (!engineState.active) return;
+        if (!engineState.active) {
+            const oldOv = document.getElementById('aw-native-art-ov');
+            if (oldOv) oldOv.remove();
+            return;
+        }
         try {
             const tl = document.querySelector('.playbackSoundBadge__titleLink');
             if (tl && engineState.title) {
@@ -1990,14 +2025,25 @@ namespace SoundCloudDesktop
                 al.setAttribute('title', engineState.artist);
                 if (al.textContent !== engineState.artist) al.textContent = engineState.artist;
             }
-            if (engineState.artwork) {
-                const avSpan = document.querySelector('.playbackSoundBadge__avatar .sc-artwork, .playbackSoundBadge__avatar span[style*=background-image]');
-                if (avSpan) {
-                    const want = 'url(\'' + engineState.artwork.replace(/'/g, '%27') + '\')';
-                    if (avSpan.style.backgroundImage !== want) avSpan.style.backgroundImage = want;
+            const avBox = document.querySelector('.playbackSoundBadge__avatar');
+            if (avBox) {
+                if (engineState.artwork) {
+                    if (getComputedStyle(avBox).position === 'static') avBox.style.position = 'relative';
+                    let ov = document.getElementById('aw-native-art-ov');
+                    if (!ov || !avBox.contains(ov)) {
+                        if (ov) ov.remove();
+                        ov = document.createElement('img');
+                        ov.id = 'aw-native-art-ov';
+                        ov.alt = '';
+                        ov.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit;z-index:2;pointer-events:none;display:block;';
+                        avBox.appendChild(ov);
+                    }
+                    if (ov.src !== engineState.artwork) ov.src = engineState.artwork;
+                    ov.style.display = 'block';
+                } else {
+                    const ov = document.getElementById('aw-native-art-ov');
+                    if (ov) ov.remove();
                 }
-                const avImg = document.querySelector('.playbackSoundBadge__avatar img');
-                if (avImg && avImg.src !== engineState.artwork) avImg.src = engineState.artwork;
             }
             const pb = document.querySelector('.playControls__play, .playControl');
             if (pb) {
@@ -2045,6 +2091,9 @@ namespace SoundCloudDesktop
                 try { all[i].pause(); } catch (_) {}
             }
         }
+        if (window.__awPauseAllExcept) {
+            window.__awPauseAllExcept(document.getElementById('aw-engine-audio'));
+        }
     }
 
     function stopEngineAudio() {
@@ -2053,7 +2102,7 @@ namespace SoundCloudDesktop
         engineState.active = false;
         engineState.playing = false;
         if (engineAudio) {
-            try { engineAudio.pause(); } catch (_) {}
+            try { engineAudio.pause(); engineAudio.removeAttribute('src'); engineAudio.load(); } catch (_) {}
         }
         syncWaveModalUi();
         syncNativePlayerBar();
@@ -2160,6 +2209,7 @@ namespace SoundCloudDesktop
         engineState.title = track.title || 'SoundCloud Track';
         engineState.artist = track.artist || 'SoundCloud';
         engineState.artwork = upscaleArtUrl(track.artwork || '');
+        engineState.waveformUrl = track.waveformUrl || '';
         engineState.permalink = track.permalink || '';
         const rawDur = Number(track.duration) || 0;
         engineState.duration = rawDur > 10000 ? (rawDur / 1000) : rawDur;
@@ -2628,35 +2678,8 @@ namespace SoundCloudDesktop
                 syncNativePlayerBar();
             }, true);
         }
-        const shuf = document.querySelector('.shuffleControl');
-        if (shuf && !shuf.__awShuffleHooked) {
-            shuf.__awShuffleHooked = true;
-            shuf.title = 'Smart Fisher-Yates Anti-Repeat Shuffle';
-            shuf.addEventListener('click', function () {
-                setTimeout(function () {
-                    const isOn = shuf.classList.contains('m-shuffling');
-                    smartShuffle.toggle(isOn);
-                }, 60);
-            }, true);
-        }
-        const barEls = document.querySelector('.playControls__elements');
-        if (barEls && !document.getElementById('aw-smart-shuffle-pill')) {
-            const pill = document.createElement('button');
-            pill.id = 'aw-smart-shuffle-pill';
-            pill.type = 'button';
-            pill.className = 'aw-shuffle-pill';
-            pill.textContent = 'Smart Shuffle';
-            pill.title = 'Fisher-Yates Anti-Repeat Shuffle (до 300 треков)';
-            pill.onclick = function () { smartShuffle.toggle(); };
-            const anchor = barEls.querySelector('.playControls__repeat, .playControls__shuffle, .repeatControl, .shuffleControl');
-            const directAnchor = (anchor && anchor.parentNode === barEls) ? anchor : (anchor && anchor.closest ? anchor.closest('.playControls__repeat, .playControls__shuffle') : null);
-            if (directAnchor && directAnchor.parentNode === barEls) {
-                barEls.insertBefore(pill, directAnchor.nextSibling);
-            } else {
-                barEls.appendChild(pill);
-            }
-            syncShuffleBadge();
-        }
+        const oldPill = document.getElementById('aw-smart-shuffle-pill');
+        if (oldPill) oldPill.remove();
         const volWrap = document.querySelector('.volume__sliderWrapper');
         if (volWrap && !volWrap.__awVolHooked) {
             volWrap.__awVolHooked = true;
@@ -3226,6 +3249,7 @@ namespace SoundCloudDesktop
             '        <button id=\'aw-wave-dislike\' class=\'aw-wave-btn\' type=\'button\'>✕ Не моё</button>' +
             '        <button id=\'aw-wave-next\' class=\'aw-wave-btn pri\' type=\'button\'>⏭ Дальше</button>' +
             '        <button id=\'aw-wave-lyrics\' class=\'aw-wave-btn\' type=\'button\'>♪ Текст песни</button>' +
+            '        <button id=\'aw-wave-stop\' class=\'aw-wave-btn\' type=\'button\'>⏹ Стоп</button>' +
             '      </div>' +
             '      <div id=\'aw-wave-stat\' class=\'aw-wave-stat\'>Готово к запуску</div>' +
             '    </div>' +
@@ -3285,6 +3309,18 @@ namespace SoundCloudDesktop
         document.getElementById('aw-wave-lyrics').onclick = function () {
             modal.classList.remove('on');
             if (typeof window.__scLyricsOpenPage === 'function') window.__scLyricsOpenPage(true);
+        };
+        document.getElementById('aw-wave-stop').onclick = function () {
+            stopEngineAudio();
+            modal.classList.remove('on');
+            setTimeout(function () {
+                const pb = document.querySelector('.playControls__play, .playControl');
+                if (pb && !pb.classList.contains('playing')) pb.click();
+                else {
+                    const nxt = document.querySelector('.skipControl__next');
+                    if (nxt) nxt.click();
+                }
+            }, 80);
         };
         return modal;
     }
@@ -3468,17 +3504,58 @@ namespace SoundCloudDesktop
 
     let lastSig = '';
     function pushStateIfChanged(force) {
+        if (!(window.__scEngineState && window.__scEngineState.active)) {
+            const oldOv = document.getElementById('aw-native-art-ov');
+            if (oldOv) oldOv.remove();
+        }
         ensureStyle();
         scrubAdsFromDomAndAudio();
         hookShuffleControls();
         scanGeoBlockedCards();
         const st = getTrackState();
-        const sig = [st.playing, st.title, st.artist, st.trackUrl, st.pageUrl].join('|');
+        const sig = [st.playing, st.title, st.artist, st.trackUrl, st.artworkUrl, st.pageUrl].join('|');
         if (force || sig !== lastSig) {
             lastSig = sig;
             sendMsg(st);
         }
     }
+
+    window.__awGetWaveformForTrack = function (trackUrl, title) {
+        try {
+            const es = window.__scEngineState;
+            const wmap = window.__awWaveMap || {};
+            let url = (es && es.active && es.waveformUrl) ? es.waveformUrl : '';
+            if (!url && trackUrl) {
+                url = wmap[trackUrl] || '';
+                if (!url) {
+                    try { url = wmap[new URL(trackUrl, location.origin).pathname] || ''; } catch (_) {}
+                }
+            }
+            if (!url && title) url = wmap[String(title).trim().toLowerCase()] || '';
+            if (!url) return null;
+
+            const cache = window.__awWaveCache = window.__awWaveCache || Object.create(null);
+            if (Array.isArray(cache[url]) || (cache[url] && cache[url].length)) return cache[url];
+            if (cache[url] === 'pending' || cache[url] === 'err') return null;
+
+            cache[url] = 'pending';
+            fetch(url).then(function (r) { return r.ok ? r.json() : null; }).then(function (js) {
+                if (js && Array.isArray(js.samples) && js.samples.length) {
+                    const maxH = Math.max(1, Number(js.height) || 140);
+                    const arr = new Float32Array(js.samples.length);
+                    for (let i = 0; i < js.samples.length; i++) {
+                        arr[i] = Math.max(0.04, Math.min(1, Number(js.samples[i] || 0) / maxH));
+                    }
+                    cache[url] = arr;
+                } else {
+                    cache[url] = 'err';
+                }
+            }).catch(function () { cache[url] = 'err'; });
+            return null;
+        } catch (_) {
+            return null;
+        }
+    };
 
     window.__scDesktop = {
         getTrackState: getTrackState,
@@ -3508,6 +3585,10 @@ namespace SoundCloudDesktop
             const btn = document.querySelector('.skipControl__previous');
             if (btn) btn.click();
             setTimeout(function () { pushStateIfChanged(true); }, 180);
+        },
+        toggleLike: function () {
+            const btn = document.querySelector('.playbackSoundBadge__like, .sc-button-like.playbackSoundBadge__like, .listenEngagement__footer .sc-button-like');
+            if (btn) btn.click();
         },
         focusSearch: function () {
             const input = document.querySelector('.headerSearch__input, input[type=\x27search\x27]');

@@ -47,6 +47,7 @@ namespace SoundCloudDesktop
         private PillToolbarButton _btnPrev;
         private PillToolbarButton _btnPlayPause;
         private PillToolbarButton _btnNext;
+        private PillToolbarButton _btnFx;
         private PillToolbarButton _btnLyrics;
         private PillToolbarButton _btnTheme;
         private PillToolbarButton _btnMini;
@@ -67,6 +68,7 @@ namespace SoundCloudDesktop
         private ToolStripMenuItem _miSettingsTopMost;
         private ToolStripMenuItem _miSettingsCleanMode;
         private ToolStripMenuItem _miSettingsCloseToTray;
+        private ToolStripMenuItem _miSettingsDiscordRpc;
         private ToolStripMenuItem _miSettingsLyrics;
         private ToolStripMenuItem _miLyricsLrclib;
         private ToolStripMenuItem _miLyricsYandex;
@@ -96,6 +98,16 @@ namespace SoundCloudDesktop
         private ToolStripMenuItem _miTrayBypass;
 
         private BypassProxy _bypassProxy;
+        private DiscordRpcClient _discordRpc;
+        private bool _hotkeysRegistered;
+
+        private const int HK_PLAY_PAUSE = 1001;
+        private const int HK_NEXT = 1002;
+        private const int HK_PREV = 1003;
+        private const int HK_LIKE = 1004;
+        private const int HK_MINI = 1005;
+        private const int HK_AUDIO_FX = 1006;
+        private const int HK_CLUTCH = 1007;
 
         private System.Windows.Forms.Timer _copiedTimer;
         private bool _copiedFlashActive;
@@ -152,6 +164,8 @@ namespace SoundCloudDesktop
             _copiedTimer.Interval = 1500;
             _copiedTimer.Tick += OnCopiedTimerTick;
 
+            _discordRpc = new DiscordRpcClient(_settings.DiscordRpcEnabled);
+
             Load += OnFormLoad;
             FormClosing += OnMainFormClosing;
             Resize += OnMainFormResize;
@@ -163,10 +177,17 @@ namespace SoundCloudDesktop
             base.OnHandleCreated(e);
             bool dark = _activeTheme == null || _activeTheme.DarkTitleBar;
             NativeMethods.EnableDarkTitleBar(Handle, dark);
+            RegisterGlobalHotkeys();
         }
 
         protected override void WndProc(ref Message m)
         {
+            if (m.Msg == NativeMethods.WM_HOTKEY)
+            {
+                DispatchGlobalHotkey(m.WParam.ToInt32());
+                m.Result = IntPtr.Zero;
+                return;
+            }
             if (m.Msg == NativeMethods.WM_NCHITTEST
                 && _settings != null
                 && _settings.Borderless
@@ -384,6 +405,9 @@ namespace SoundCloudDesktop
             _sepRight.BackColor = _activeTheme.BorderColor;
             _sepRight.Margin = new Padding(5, 5, 5, 5);
 
+            _btnFx = CreateToolbarButton("FX", 34, "Audio Studio: 10-Band EQ, Bass Boost, Booster 300%, Visualizer, Sleep Timer (Ctrl+E)", true, false);
+            _btnFx.Click += delegate { ToggleAudioFx(); };
+
             _btnLyrics = CreateToolbarButton("Lyrics", 52, "Lyrics Page (Right-click: Mini Panel)", true, false);
             _btnLyrics.Click += delegate { OpenLyricsPage(); };
             _btnLyrics.MouseUp += delegate(object s, MouseEventArgs me)
@@ -426,6 +450,7 @@ namespace SoundCloudDesktop
             rightGroup.Controls.Add(_btnPlayPause);
             rightGroup.Controls.Add(_btnNext);
             rightGroup.Controls.Add(_sepRight);
+            rightGroup.Controls.Add(_btnFx);
             rightGroup.Controls.Add(_btnLyrics);
             rightGroup.Controls.Add(_btnTheme);
             rightGroup.Controls.Add(_btnMini);
@@ -441,7 +466,7 @@ namespace SoundCloudDesktop
                 _btnBack, _btnForward, _btnReload,
                 _btnHome, _btnLikes, _btnLibrary, _btnUpload, _btnWave,
                 _btnPrev, _btnPlayPause, _btnNext,
-                _btnLyrics, _btnTheme, _btnMini, _btnTopMost, _btnSettings,
+                _btnFx, _btnLyrics, _btnTheme, _btnMini, _btnTopMost, _btnSettings,
                 _btnWinMin, _btnWinMax, _btnWinClose
             };
 
@@ -540,6 +565,9 @@ namespace SoundCloudDesktop
 
             _miSettingsCloseToTray = new ToolStripMenuItem("Close to Tray");
             _miSettingsCloseToTray.Click += delegate { ToggleCloseToTray(); };
+
+            _miSettingsDiscordRpc = new ToolStripMenuItem("Discord Rich Presence");
+            _miSettingsDiscordRpc.Click += delegate { ToggleDiscordRpc(); };
 
             _miSettingsLyrics = new ToolStripMenuItem("Lyrics");
             _miSettingsLyrics.DropDown.Renderer = renderer;
@@ -657,6 +685,7 @@ namespace SoundCloudDesktop
             _settingsMenu.Items.Add(_miSettingsTopMost);
             _settingsMenu.Items.Add(_miSettingsCleanMode);
             _settingsMenu.Items.Add(_miSettingsCloseToTray);
+            _settingsMenu.Items.Add(_miSettingsDiscordRpc);
             _settingsMenu.Items.Add(_miSettingsLyrics);
             _settingsMenu.Items.Add(_miSettingsAudioQuality);
             _settingsMenu.Items.Add(_miSettingsNetwork);
@@ -799,6 +828,7 @@ namespace SoundCloudDesktop
                 core.Settings.AreDevToolsEnabled = true;
 
                 await core.AddScriptToExecuteOnDocumentCreatedAsync(WebBridge.InitScript);
+                await core.AddScriptToExecuteOnDocumentCreatedAsync(AudioFxBridge.InitScript);
                 await core.AddScriptToExecuteOnDocumentCreatedAsync(LyricsBridge.InitScript);
 
                 core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
@@ -1103,9 +1133,14 @@ namespace SoundCloudDesktop
             string title = GetString(msg, "title");
             string artist = GetString(msg, "artist");
             string trackUrl = GetString(msg, "trackUrl");
+            string artworkUrl = GetString(msg, "artworkUrl");
             string pageUrl = GetString(msg, "pageUrl");
 
             _isPlaying = playing;
+            if (_discordRpc != null)
+            {
+                _discordRpc.Update(title, artist, artworkUrl, playing);
+            }
             if (!string.IsNullOrWhiteSpace(trackUrl))
             {
                 _currentTrackUrl = trackUrl.Trim();
@@ -1511,6 +1546,72 @@ namespace SoundCloudDesktop
         private void NextTrack()
         {
             RunScript("if (window.__scDesktop) window.__scDesktop.next();");
+        }
+
+        private void ToggleAudioFx()
+        {
+            RunScript("if (window.__awToggleAudioFx) window.__awToggleAudioFx();");
+        }
+
+        private void ToggleLikeTrack()
+        {
+            RunScript("if (window.__awToggleLike) window.__awToggleLike(); else if (window.__scDesktop && window.__scDesktop.toggleLike) window.__scDesktop.toggleLike();");
+        }
+
+        private void ToggleDiscordRpc()
+        {
+            _settings.DiscordRpcEnabled = !_settings.DiscordRpcEnabled;
+            if (_discordRpc != null)
+            {
+                _discordRpc.SetEnabled(_settings.DiscordRpcEnabled);
+            }
+            UpdateUiState();
+            _settings.Save();
+        }
+
+        private void RegisterGlobalHotkeys()
+        {
+            if (_hotkeysRegistered || !IsHandleCreated || _settings == null || !_settings.GlobalHotkeysEnabled) return;
+            const uint MOD_ALT = 0x0001;
+            const uint MOD_CONTROL = 0x0002;
+            const uint MOD_NOREPEAT = 0x4000;
+            uint mods = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT;
+
+            NativeMethods.RegisterHotKey(Handle, HK_PLAY_PAUSE, mods, (uint)Keys.Space);
+            NativeMethods.RegisterHotKey(Handle, HK_NEXT, mods, (uint)Keys.Right);
+            NativeMethods.RegisterHotKey(Handle, HK_PREV, mods, (uint)Keys.Left);
+            NativeMethods.RegisterHotKey(Handle, HK_LIKE, mods, (uint)Keys.L);
+            NativeMethods.RegisterHotKey(Handle, HK_MINI, mods, (uint)Keys.M);
+            NativeMethods.RegisterHotKey(Handle, HK_AUDIO_FX, mods, (uint)Keys.E);
+            NativeMethods.RegisterHotKey(Handle, HK_CLUTCH, mods, (uint)Keys.C);
+            _hotkeysRegistered = true;
+        }
+
+        private void UnregisterGlobalHotkeys()
+        {
+            if (!_hotkeysRegistered || !IsHandleCreated) return;
+            NativeMethods.UnregisterHotKey(Handle, HK_PLAY_PAUSE);
+            NativeMethods.UnregisterHotKey(Handle, HK_NEXT);
+            NativeMethods.UnregisterHotKey(Handle, HK_PREV);
+            NativeMethods.UnregisterHotKey(Handle, HK_LIKE);
+            NativeMethods.UnregisterHotKey(Handle, HK_MINI);
+            NativeMethods.UnregisterHotKey(Handle, HK_AUDIO_FX);
+            NativeMethods.UnregisterHotKey(Handle, HK_CLUTCH);
+            _hotkeysRegistered = false;
+        }
+
+        private void DispatchGlobalHotkey(int id)
+        {
+            switch (id)
+            {
+                case HK_PLAY_PAUSE: TogglePlayPause(); break;
+                case HK_NEXT: NextTrack(); break;
+                case HK_PREV: PrevTrack(); break;
+                case HK_LIKE: ToggleLikeTrack(); break;
+                case HK_MINI: if (PassDebounce()) ToggleMiniMode(); break;
+                case HK_AUDIO_FX: ToggleAudioFx(); break;
+                case HK_CLUTCH: RunScript("if (window.__awToggleClutch) window.__awToggleClutch();"); break;
+            }
         }
 
         private void ToggleToolbar()
@@ -2001,6 +2102,7 @@ namespace SoundCloudDesktop
             if (_miSettingsTopMost != null) _miSettingsTopMost.Checked = _settings.AlwaysOnTop;
             if (_miSettingsCleanMode != null) _miSettingsCleanMode.Checked = (_settings.BlockAds || _settings.HideUpsellBanners);
             if (_miSettingsCloseToTray != null) _miSettingsCloseToTray.Checked = _settings.CloseToTray;
+            if (_miSettingsDiscordRpc != null) _miSettingsDiscordRpc.Checked = _settings.DiscordRpcEnabled;
             bool isYandex = string.Equals(_settings.LyricsProvider, "yandex", StringComparison.OrdinalIgnoreCase);
             if (_miLyricsLrclib != null) _miLyricsLrclib.Checked = !isYandex;
             if (_miLyricsYandex != null) _miLyricsYandex.Checked = isYandex;
@@ -2722,6 +2824,13 @@ namespace SoundCloudDesktop
             }
 
             _stopPipe = true;
+            UnregisterGlobalHotkeys();
+
+            if (_discordRpc != null)
+            {
+                try { _discordRpc.Dispose(); } catch { }
+                _discordRpc = null;
+            }
 
             if (_bypassProxy != null)
             {
@@ -2916,7 +3025,7 @@ namespace SoundCloudDesktop
                 g.Clear(ToolbarBgColor);
                 g.SmoothingMode = SmoothingMode.AntiAlias;
 
-                int radius = IsPillStyle ? Math.Max(6, (Height - 4) / 2) : 6;
+                int radius = 5;
                 Rectangle rect = new Rectangle(1, 1, Math.Max(4, Width - 3), Math.Max(4, Height - 3));
 
                 Color fillColor = Color.Transparent;
@@ -2934,11 +3043,11 @@ namespace SoundCloudDesktop
                 }
                 else if (IsHighlighted)
                 {
-                    fillColor = Color.FromArgb(26, AccentColor);
+                    fillColor = Color.FromArgb(28, AccentColor);
                 }
                 else if (IsPillStyle)
                 {
-                    fillColor = Color.FromArgb(18, BorderTint);
+                    fillColor = Color.FromArgb(14, BorderTint);
                 }
 
                 using (GraphicsPath path = CreateRoundedRectPath(rect, radius))
@@ -2951,11 +3060,10 @@ namespace SoundCloudDesktop
                         }
                     }
 
-                    if (IsPillStyle || IsHighlighted)
+                    if (!IsCloseButton && ((_hovered && Enabled) || IsPillStyle || IsHighlighted))
                     {
-                        Color borderColor = IsHighlighted
-                            ? Color.FromArgb(_hovered ? 190 : 120, AccentColor)
-                            : Color.FromArgb(_hovered ? 140 : 65, BorderTint);
+                        int alpha = _hovered ? 56 : (IsHighlighted ? 44 : 26);
+                        Color borderColor = Color.FromArgb(alpha, BorderTint);
                         using (Pen border = new Pen(borderColor, 1f))
                         {
                             g.DrawPath(border, path);
