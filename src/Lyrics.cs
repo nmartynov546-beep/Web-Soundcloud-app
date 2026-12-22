@@ -1887,7 +1887,8 @@ namespace SoundCloudDesktop
         'html.sc-theme-custom.sc-lyrics-sync-bg #sc-lyr-page .top,html.sc-theme-custom #sc-lyr-page.sync-bg .top,html.sc-theme-custom.sc-lyrics-sync-bg #sc-lyr-page .card,html.sc-theme-custom #sc-lyr-page.sync-bg .card,html.sc-theme-custom.sc-lyrics-sync-bg #sc-lyr-page .vibe,html.sc-theme-custom #sc-lyr-page.sync-bg .vibe,html.sc-theme-custom.sc-lyrics-sync-bg #sc-lyr-page .stage,html.sc-theme-custom #sc-lyr-page.sync-bg .stage,html.sc-theme-custom.sc-lyrics-sync-bg #sc-lyr-page .isl,html.sc-theme-custom #sc-lyr-page.sync-bg .isl{background:rgba(20,20,24,.52)!important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}' +
         'html.sc-theme-custom.sc-lyrics-sync-bg #sc-lyr-page .art-hero::after,html.sc-theme-custom #sc-lyr-page.sync-bg .art-hero::after{background:linear-gradient(to top,rgba(20,20,24,.58) 4%,rgba(20,20,24,.18) 48%,transparent 88%)!important}' +
         '@media(max-width:860px){#sc-lyr-page .main{grid-template-columns:1fr;padding:10px 18px 20px}#sc-lyr-page .hero{overflow:visible}}' +
-        'html.sc-desktop-mini #sc-lyr,html.sc-desktop-mini #sc-lyr-page{display:none!important}';
+        'html.sc-desktop-mini #sc-lyr,html.sc-desktop-mini #sc-lyr-page{display:none!important}' +
+        '#sc-lyr-page .top .tr .sc-lyr-top-hidden{display:none!important}';
         }
         target.appendChild(cssEl);
         return true;
@@ -2832,7 +2833,7 @@ namespace SoundCloudDesktop
                 window.__scOpenMyWave();
             }
         };
-        pStyleBtn = el('button', 'btn', tr); pStyleBtn.type = 'button'; pStyleBtn.title = '\u041f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0438\u0442\u044c \u0441\u0442\u0438\u043b\u044c \u043e\u0444\u043e\u0440\u043c\u043b\u0435\u043d\u0438\u044f';
+        pStyleBtn = el('button', 'btn sc-lyr-top-hidden', tr); pStyleBtn.type = 'button'; pStyleBtn.title = '\u041f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0438\u0442\u044c \u0441\u0442\u0438\u043b\u044c \u043e\u0444\u043e\u0440\u043c\u043b\u0435\u043d\u0438\u044f';
         pStyleBtn.innerHTML = SVG_STYLE + '<span>\u0421\u0442\u0438\u043b\u044c</span>';
         pStyleBtn.onclick = function () {
             var curT = (window.__scDesktopThemeId || 'aurawave').toLowerCase();
@@ -2854,7 +2855,7 @@ namespace SoundCloudDesktop
         var bSrch = el('button', 'btn', tr); bSrch.type = 'button'; bSrch.title = '\u041f\u043e\u0438\u0441\u043a \u0442\u0435\u043a\u0441\u0442\u0430';
         bSrch.innerHTML = SVG_SEARCH;
         bSrch.onclick = function () { toggleSearch(); };
-        pRegBtn = el('button', 'btn', tr); pRegBtn.type = 'button'; pRegBtn.title = 'Region Proxy / All-Regions (Shift: Auto-Unlock)';
+        pRegBtn = el('button', 'btn sc-lyr-top-hidden', tr); pRegBtn.type = 'button'; pRegBtn.title = 'Region Proxy / All-Regions (Shift: Auto-Unlock)';
         pRegBtn.innerHTML = SVG_GLOBE + '<span>\u0420\u0435\u0433\u0438\u043e\u043d</span>';
         pRegBtn.onclick = function (ev) {
             if (ev && ev.shiftKey) {
@@ -2864,7 +2865,7 @@ namespace SoundCloudDesktop
                 send({ type: 'openRegionSettings' });
             }
         };
-        var gen = el('button', 'btn', tr); gen.type = 'button';
+        var gen = el('button', 'btn sc-lyr-top-hidden', tr); gen.type = 'button';
         gen.innerHTML = SVG_SPARK + '<span>Genius</span>';
         gen.onclick = function () {
             var i = info();
