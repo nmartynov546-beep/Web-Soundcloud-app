@@ -659,9 +659,6 @@ namespace SoundCloudDesktop
                 border-radius: 10px !important;
                 overflow: hidden !important;
             }
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playControls {
-                isolation: isolate !important;
-            }
             html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playControls::before {
                 content: '' !important;
                 position: absolute !important;
@@ -669,7 +666,7 @@ namespace SoundCloudDesktop
                 z-index: -1 !important;
                 pointer-events: none !important;
                 border-radius: inherit !important;
-                background-color: rgba(var(--sc-toolbar-rgb, var(--sc-bg-rgb, 24, 24, 24)), 0.78) !important;
+                background-color: rgba(var(--sc-bg-rgb, 24, 24, 24), 0.56) !important;
                 backdrop-filter: blur(18px) saturate(1.4) !important;
                 -webkit-backdrop-filter: blur(18px) saturate(1.4) !important;
                 border-top: 1px solid var(--sc-border) !important;
@@ -681,13 +678,19 @@ namespace SoundCloudDesktop
                 background: transparent !important;
                 background-color: transparent !important;
                 border: 0 !important;
+                isolation: auto !important;
                 backdrop-filter: none !important;
                 -webkit-backdrop-filter: none !important;
                 transform: none !important;
                 filter: none !important;
+                opacity: 1 !important;
+                will-change: auto !important;
+                contain: none !important;
                 overflow: visible !important;
             }
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playControls__elements {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playControls__elements,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playControls__soundBadge,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playbackSoundBadge {
                 background: transparent !important;
                 background-color: transparent !important;
                 border: 0 !important;
