@@ -94,11 +94,12 @@ namespace SoundCloudDesktop
 
     function defaultConfig() {
         return {
+            autoPhotoAccent: true,
             general: {
                 accent: '#a855f7',
                 surfaceOpacity: 62,
                 blur: 8,
-                dim: 55,
+                dim: 15,
                 surfaceTint: '#141418'
             },
             layout: defaultLayout(),
@@ -123,6 +124,7 @@ namespace SoundCloudDesktop
             const parsed = JSON.parse(raw);
             const def = defaultConfig();
             const cfg = {
+                autoPhotoAccent: parsed && typeof parsed.autoPhotoAccent === 'boolean' ? parsed.autoPhotoAccent : true,
                 general: Object.assign({}, def.general, parsed && parsed.general ? parsed.general : {}),
                 layout: defaultLayout(),
                 pages: {}
@@ -219,7 +221,7 @@ namespace SoundCloudDesktop
                                     id: String(ph.id || ''),
                                     posX: typeof ph.posX === 'number' ? Math.max(0, Math.min(100, ph.posX)) : 50,
                                     posY: typeof ph.posY === 'number' ? Math.max(0, Math.min(100, ph.posY)) : 50,
-                                    zoom: typeof ph.zoom === 'number' ? Math.max(100, Math.min(300, ph.zoom)) : 100
+                                    zoom: typeof ph.zoom === 'number' ? Math.max(25, Math.min(300, ph.zoom)) : 100
                                 };
                             }).filter(function (ph) { return !!ph.id; }) : []
                         };
@@ -237,6 +239,11 @@ namespace SoundCloudDesktop
     let studioRev = 1;
     let dbPromise = null;
     const photoCache = Object.create(null); // id -> dataUrl
+    const photoAccentCache = new Map(); // id -> '#rrggbb' or ''
+    let photoAccentSeq = 0;
+    let currentAutoAccent = '';
+    let currentAutoAccentPhotoId = '';
+    let lastAppliedAccentKey = '';
     let activeLayerIdx = 0;
     let slideIndex = 0;
     let slideTimer = null;
@@ -273,6 +280,7 @@ namespace SoundCloudDesktop
 
     function dbPutPhoto(id, dataUrl) {
         photoCache[id] = dataUrl;
+        photoAccentCache.delete(id);
         return openDb().then(function (db) {
             return new Promise(function (resolve, reject) {
                 const tx = db.transaction(DB_STORE, 'readwrite');
@@ -302,6 +310,7 @@ namespace SoundCloudDesktop
 
     function dbDeletePhoto(id) {
         delete photoCache[id];
+        photoAccentCache.delete(id);
         return openDb().then(function (db) {
             return new Promise(function (resolve) {
                 const tx = db.transaction(DB_STORE, 'readwrite');
@@ -357,6 +366,258 @@ namespace SoundCloudDesktop
         return ((n >> 16) & 255) + ', ' + ((n >> 8) & 255) + ', ' + (n & 255);
     }
 
+    function rgbToHsl(r, g, b) {
+        const rn = r / 255, gn = g / 255, bn = b / 255;
+        const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn);
+        const l = (max + min) / 2;
+        if (max === min) return { h: 0, s: 0, l: l };
+        const d = max - min;
+        const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+        let h = 0;
+        if (max === rn) h = (gn - bn) / d + (gn < bn ? 6 : 0);
+        else if (max === gn) h = (bn - rn) / d + 2;
+        else h = (rn - gn) / d + 4;
+        return { h: h / 6, s: s, l: l };
+    }
+
+    function hslToHex(h, s, l) {
+        function hue2rgb(p, q, t) {
+            if (t < 0) t += 1;
+            if (t > 1) t -= 1;
+            if (t < 1 / 6) return p + (q - p) * 6 * t;
+            if (t < 1 / 2) return q;
+            if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+            return p;
+        }
+        let r, g, b;
+        if (s === 0) {
+            r = g = b = l;
+        } else {
+            const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+            const p = 2 * l - q;
+            r = hue2rgb(p, q, h + 1 / 3);
+            g = hue2rgb(p, q, h);
+            b = hue2rgb(p, q, h - 1 / 3);
+        }
+        function toHex(v) {
+            const n = Math.max(0, Math.min(255, Math.round(v * 255)));
+            return (n < 16 ? '0' : '') + n.toString(16);
+        }
+        return '#' + toHex(r) + toHex(g) + toHex(b);
+    }
+
+    function extractPhotoAccent(photoId, dataUrl) {
+        if (photoId && photoAccentCache.has(photoId)) {
+            return Promise.resolve(photoAccentCache.get(photoId));
+        }
+        if (!dataUrl) return Promise.resolve('');
+        return new Promise(function (resolve) {
+            const img = new Image();
+            img.onerror = function () {
+                if (photoId) photoAccentCache.set(photoId, '');
+                resolve('');
+            };
+            img.onload = function () {
+                let result = '';
+                try {
+                    const size = 24;
+                    const c = document.createElement('canvas');
+                    c.width = size;
+                    c.height = size;
+                    const ctx = c.getContext('2d');
+                    ctx.drawImage(img, 0, 0, size, size);
+                    const data = ctx.getImageData(0, 0, size, size).data;
+                    const bins = [];
+                    for (let i = 0; i < 24; i++) bins.push({ w: 0, r: 0, g: 0, b: 0 });
+                    function fillBins(minL, maxL, minS, minScore) {
+                        for (let i = 0; i < data.length; i += 4) {
+                            if (data[i + 3] < 128) continue;
+                            const r = data[i], g = data[i + 1], b = data[i + 2];
+                            const hsl = rgbToHsl(r, g, b);
+                            if (hsl.l < minL || hsl.l > maxL || hsl.s < minS) continue;
+                            const score = hsl.s * (1 - Math.abs(hsl.l - 0.52) * 1.4);
+                            if (score <= minScore) continue;
+                            const bi = Math.min(23, Math.floor(hsl.h * 24));
+                            const bin = bins[bi];
+                            bin.w += score;
+                            bin.r += r * score;
+                            bin.g += g * score;
+                            bin.b += b * score;
+                        }
+                    }
+                    fillBins(0.08, 0.92, 0.14, 0.05);
+                    let best = null;
+                    for (let i = 0; i < bins.length; i++) {
+                        if (bins[i].w > 0 && (!best || bins[i].w > best.w)) best = bins[i];
+                    }
+                    if (!best) {
+                        // Soft fallback for moody/hazy photos with subtle color (e.g. twilight sky, metallic tones)
+                        fillBins(0.06, 0.94, 0.06, 0.01);
+                        for (let i = 0; i < bins.length; i++) {
+                            if (bins[i].w > 0 && (!best || bins[i].w > best.w)) best = bins[i];
+                        }
+                    }
+                    if (best) {
+                        const avgR = best.r / best.w;
+                        const avgG = best.g / best.w;
+                        const avgB = best.b / best.w;
+                        const hsl = rgbToHsl(avgR, avgG, avgB);
+                        const normS = Math.max(0.52, Math.min(0.88, hsl.s));
+                        const normL = Math.max(0.54, Math.min(0.68, hsl.l));
+                        result = hslToHex(hsl.h, normS, normL);
+                    }
+                } catch (_) {
+                    result = '';
+                }
+                if (photoId) photoAccentCache.set(photoId, result);
+                resolve(result);
+            };
+            img.src = dataUrl;
+        });
+    }
+
+    function getActiveAccentPhoto(pageCfg) {
+        if (!pageCfg || !pageCfg.regions) return null;
+        const g = pageCfg.regions.global;
+        if (g && g.photos && g.photos.length > 0) {
+            return g.photos[slideIndex % g.photos.length];
+        }
+        const order = ['main', 'sidebar', 'header', 'player', 'lyrics'];
+        for (let i = 0; i < order.length; i++) {
+            const r = pageCfg.regions[order[i]];
+            if (r && r.enabled && r.photos && r.photos.length > 0) {
+                return r.photos[slideIndex % r.photos.length];
+            }
+        }
+        return null;
+    }
+
+    function getEffectiveAccent() {
+        const fallback = (studioCfg.general && studioCfg.general.accent) ? studioCfg.general.accent : '#a855f7';
+        if (window.__scDesktopThemeId === 'custom' && studioCfg.autoPhotoAccent && currentAutoAccent) {
+            return currentAutoAccent;
+        }
+        return fallback;
+    }
+
+    function syncAccentUi(accentHex) {
+        const inp = document.getElementById('scs-accent');
+        const lbl = document.getElementById('scs-accent-val');
+        const chk = document.getElementById('scs-auto-accent');
+        if (inp && document.activeElement !== inp && inp.value.toLowerCase() !== accentHex.toLowerCase()) {
+            inp.value = accentHex;
+        }
+        if (lbl && lbl.textContent.toLowerCase() !== accentHex.toLowerCase()) {
+            lbl.textContent = accentHex;
+        }
+        if (chk) {
+            chk.checked = !!studioCfg.autoPhotoAccent;
+        }
+    }
+
+    function updateDynamicAccentVars() {
+        const isCustom = window.__scDesktopThemeId === 'custom';
+        const hasPhotoAccent = !!(isCustom && studioCfg.autoPhotoAccent && currentAutoAccentPhotoId && currentAutoAccent);
+        const autoActive = !!(isCustom && studioCfg.autoPhotoAccent && getActiveAccentPhoto(getEffectivePageCfg(location.pathname || '/')));
+        window.__scPhotoAccentActive = autoActive;
+        const effective = getEffectiveAccent();
+        const effectiveRgb = hexToRgbStr(effective);
+        syncAccentUi(effective);
+        const root = document.documentElement;
+        if (!isCustom) {
+            if (root && root.style && !window.__scDesktopDynamicAccent) {
+                root.style.removeProperty('--sc-accent');
+                root.style.removeProperty('--sc-accent-rgb');
+            }
+            lastAppliedAccentKey = '';
+            return;
+        }
+        const shouldApply = hasPhotoAccent || autoActive || !window.__scDesktopDynamicAccent;
+        if (shouldApply) {
+            if (root && root.style) {
+                root.style.setProperty('--sc-accent', effective, 'important');
+                root.style.setProperty('--sc-accent-rgb', effectiveRgb, 'important');
+            }
+            const dyn = document.getElementById('sc-custom-studio-dyn-css');
+            if (dyn && dyn.textContent) {
+                let next = dyn.textContent;
+                if (/--sc-accent:\s*[^;]+;/.test(next)) {
+                    next = next.replace(/--sc-accent:\s*[^;]+;/, '--sc-accent: ' + effective + ' !important;');
+                } else {
+                    next = next.replace(/html\.sc-theme-custom\s*\{/, 'html.sc-theme-custom {\n  --sc-accent: ' + effective + ' !important;');
+                }
+                if (/--sc-accent-rgb:\s*[^;]+;/.test(next)) {
+                    next = next.replace(/--sc-accent-rgb:\s*[^;]+;/, '--sc-accent-rgb: ' + effectiveRgb + ' !important;');
+                } else {
+                    next = next.replace(/html\.sc-theme-custom\s*\{/, 'html.sc-theme-custom {\n  --sc-accent-rgb: ' + effectiveRgb + ' !important;');
+                }
+                if (next !== dyn.textContent) {
+                    dyn.textContent = next;
+                }
+            }
+        } else if (root && root.style) {
+            root.style.removeProperty('--sc-accent');
+            root.style.removeProperty('--sc-accent-rgb');
+        }
+        if (window.__scCustomStudioState) {
+            window.__scCustomStudioState.accent = effective;
+            window.__scCustomStudioState.accentRgb = effectiveRgb;
+        }
+        const accentKey = effective + '|' + (autoActive ? 'p' : 'm') + '|' + (window.__scDesktopDynamicAccent ? '1' : '0');
+        if (accentKey !== lastAppliedAccentKey) {
+            lastAppliedAccentKey = accentKey;
+            studioRev++;
+            window.__scCustomStudioRev = studioRev;
+        }
+    }
+
+    function syncAutoPhotoAccent(pageCfg) {
+        const isCustom = window.__scDesktopThemeId === 'custom';
+        if (!isCustom || !studioCfg.autoPhotoAccent) {
+            photoAccentSeq++;
+            currentAutoAccentPhotoId = '';
+            currentAutoAccent = '';
+            window.__scPhotoAccentActive = false;
+            updateDynamicAccentVars();
+            return;
+        }
+        const photo = getActiveAccentPhoto(pageCfg);
+        if (!photo || !photo.id) {
+            photoAccentSeq++;
+            currentAutoAccentPhotoId = '';
+            currentAutoAccent = '';
+            window.__scPhotoAccentActive = false;
+            updateDynamicAccentVars();
+            return;
+        }
+        window.__scPhotoAccentActive = true;
+        if (photoAccentCache.has(photo.id)) {
+            photoAccentSeq++;
+            currentAutoAccentPhotoId = photo.id;
+            currentAutoAccent = photoAccentCache.get(photo.id) || '';
+            updateDynamicAccentVars();
+            return;
+        }
+        const seq = ++photoAccentSeq;
+        dbGetPhoto(photo.id).then(function (dataUrl) {
+            if (seq !== photoAccentSeq || window.__scDesktopThemeId !== 'custom' || !studioCfg.autoPhotoAccent) return;
+            if (!dataUrl) {
+                currentAutoAccentPhotoId = '';
+                currentAutoAccent = '';
+                window.__scPhotoAccentActive = false;
+                updateDynamicAccentVars();
+                return;
+            }
+            extractPhotoAccent(photo.id, dataUrl).then(function (hex) {
+                if (seq !== photoAccentSeq || window.__scDesktopThemeId !== 'custom' || !studioCfg.autoPhotoAccent) return;
+                currentAutoAccentPhotoId = photo.id;
+                currentAutoAccent = hex || '';
+                window.__scPhotoAccentActive = true;
+                updateDynamicAccentVars();
+            });
+        });
+    }
+
     function getEffectivePageCfg(pathname) {
         const p = normalizePath(pathname);
         const def = studioCfg.pages['*'] || defaultPageCfg();
@@ -408,9 +669,11 @@ namespace SoundCloudDesktop
         st.id = 'sc-custom-studio-base-css';
         st.textContent = `
             #sc-studio-bg-wrap {
-                position: fixed;
-                inset: 0;
-                z-index: 0;
+                position: fixed !important;
+                inset: 0 !important;
+                width: 100vw !important;
+                height: 100vh !important;
+                z-index: 0 !important;
                 pointer-events: none;
                 display: none;
                 overflow: hidden;
@@ -418,14 +681,18 @@ namespace SoundCloudDesktop
             #sc-studio-bg-a, #sc-studio-bg-b {
                 position: absolute;
                 inset: -24px;
+                min-width: 100vw !important;
+                min-height: 100vh !important;
                 background-repeat: no-repeat;
                 opacity: 0;
                 transition: opacity 0.85s ease;
                 will-change: opacity;
             }
             #sc-studio-bg-dim {
-                position: absolute;
-                inset: 0;
+                position: fixed !important;
+                inset: 0 !important;
+                width: 100vw !important;
+                height: 100vh !important;
                 pointer-events: none;
             }
             #sc-studio-fab {
@@ -1075,7 +1342,7 @@ namespace SoundCloudDesktop
             }
             .scs-grid-colors {
                 display: grid;
-                grid-template-columns: repeat(2, minmax(0, 1fr));
+                grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
                 gap: 8px 10px;
             }
             .scs-field {
@@ -1238,7 +1505,8 @@ namespace SoundCloudDesktop
         const zoom = photo ? photo.zoom : 100;
         el.style.backgroundImage = 'url(""' + url.replace(/""/g, '') + '"")';
         el.style.backgroundPosition = posX.toFixed(1) + '% ' + posY.toFixed(1) + '%';
-        el.style.backgroundSize = zoom <= 101 ? 'cover' : (zoom.toFixed(0) + '%');
+        el.style.backgroundSize = zoom.toFixed(0) + '% auto';
+        el.style.backgroundRepeat = 'no-repeat';
     }
 
     function cssPhotoProps(url, photo) {
@@ -1246,8 +1514,19 @@ namespace SoundCloudDesktop
         const posX = photo ? photo.posX : 50;
         const posY = photo ? photo.posY : 50;
         const zoom = photo ? photo.zoom : 100;
-        const sz = zoom <= 101 ? 'cover' : (zoom.toFixed(0) + '%');
+        const sz = zoom.toFixed(0) + '% auto';
         return 'background-image: url(""' + url.replace(/""/g, '') + '"") !important; background-position: ' + posX.toFixed(1) + '% ' + posY.toFixed(1) + '% !important; background-size: ' + sz + ' !important; background-repeat: no-repeat !important;';
+    }
+
+    function cssRegionBgProps(url, photo, rgb, alpha, fixed) {
+        if (!url) return 'background-color: rgba(' + rgb + ', ' + alpha + ') !important;';
+        const posX = photo ? photo.posX : 50;
+        const posY = photo ? photo.posY : 50;
+        const zoom = photo ? photo.zoom : 100;
+        const sz = zoom.toFixed(0) + '% auto';
+        const safeUrl = url.replace(/""/g, '');
+        const att = fixed ? ' background-attachment: fixed !important;' : '';
+        return 'background-color: transparent !important; background-image: url(""' + safeUrl + '"") !important; background-position: ' + posX.toFixed(1) + '% ' + posY.toFixed(1) + '% !important; background-size: ' + sz + ' !important; background-repeat: no-repeat !important;' + att;
     }
 
     function stopSlideTimer() {
@@ -1266,8 +1545,14 @@ namespace SoundCloudDesktop
         const legacyBg = document.getElementById('sc-desktop-custom-bg');
         const legacyDim = document.getElementById('sc-desktop-custom-bg-dim');
 
+        const dimEl = document.getElementById('sc-studio-bg-dim');
+
         if (!isCustom || photos.length === 0) {
             wrap.style.display = 'none';
+            if (dimEl) {
+                dimEl.style.opacity = '0';
+                dimEl.style.backgroundColor = 'transparent';
+            }
             stopSlideTimer();
             lastAppliedBgKey = '';
             return;
@@ -1279,11 +1564,11 @@ namespace SoundCloudDesktop
 
         const layerA = document.getElementById('sc-studio-bg-a');
         const layerB = document.getElementById('sc-studio-bg-b');
-        const dimEl = document.getElementById('sc-studio-bg-dim');
         const blurPx = Math.max(0, Math.min(24, Number(studioCfg.general.blur) || 0));
         const dimPct = Math.max(0, Math.min(90, Number(studioCfg.general.dim) || 0));
         layerA.style.filter = 'blur(' + blurPx + 'px)';
         layerB.style.filter = 'blur(' + blurPx + 'px)';
+        dimEl.style.opacity = '1';
         dimEl.style.backgroundColor = 'rgba(10, 10, 14, ' + (dimPct / 100).toFixed(2) + ')';
 
         if (slideIndex >= photos.length) slideIndex = 0;
@@ -1320,6 +1605,7 @@ namespace SoundCloudDesktop
                 if (arr.length <= 1) return;
                 slideIndex = (slideIndex + 1) % arr.length;
                 renderGlobalBg(eff, true);
+                syncAutoPhotoAccent(eff);
             }, intervalMs);
         }
     }
@@ -1615,6 +1901,15 @@ namespace SoundCloudDesktop
             const wrap = document.getElementById('sc-studio-bg-wrap');
             if (wrap) wrap.style.display = 'none';
             stopSlideTimer();
+            photoAccentSeq++;
+            currentAutoAccentPhotoId = '';
+            currentAutoAccent = '';
+            window.__scPhotoAccentActive = false;
+            lastAppliedAccentKey = '';
+            if (document.documentElement && document.documentElement.style && !window.__scDesktopDynamicAccent) {
+                document.documentElement.style.removeProperty('--sc-accent');
+                document.documentElement.style.removeProperty('--sc-accent-rgb');
+            }
             window.__scCustomStudioState = null;
             window.__scCustomStudioRev = studioRev;
             return;
@@ -1623,31 +1918,72 @@ namespace SoundCloudDesktop
         const pageCfg = getEffectivePageCfg(location.pathname || '/');
         renderGlobalBg(pageCfg, forceImmediate);
 
+        const activePh = studioCfg.autoPhotoAccent ? getActiveAccentPhoto(pageCfg) : null;
+        if (studioCfg.autoPhotoAccent && activePh && activePh.id) {
+            window.__scPhotoAccentActive = true;
+            if (photoAccentCache.has(activePh.id)) {
+                currentAutoAccentPhotoId = activePh.id;
+                currentAutoAccent = photoAccentCache.get(activePh.id) || '';
+            }
+        } else {
+            window.__scPhotoAccentActive = false;
+            currentAutoAccentPhotoId = '';
+            currentAutoAccent = '';
+        }
+        // Kick off photo accent extraction immediately without waiting for region bg image reads
+        syncAutoPhotoAccent(pageCfg);
+
         const gen = studioCfg.general;
-        const accent = gen.accent || '#a855f7';
+        const accent = getEffectiveAccent();
         const accentRgb = hexToRgbStr(accent);
         const surfRgb = hexToRgbStr(gen.surfaceTint || '#141418');
         const surfAlpha = (Math.max(0, Math.min(100, Number(gen.surfaceOpacity) || 62)) / 100).toFixed(2);
         const surf2Alpha = Math.min(0.95, parseFloat(surfAlpha) + 0.12).toFixed(2);
 
+        const lay = studioCfg.layout || defaultLayout();
+        const pPlay = (lay.panels && lay.panels.player) ? lay.panels.player : {};
+        const playerHidden = isCorePanelHidden('player');
+        const botPad = playerHidden ? 0 : (pPlay.height !== null && pPlay.height !== undefined ? (pPlay.height + 16) : 64);
+
         const css = [];
         css.push('html.sc-theme-custom {');
-        if (!window.__scDesktopDynamicAccent) {
+        if (window.__scPhotoAccentActive || !window.__scDesktopDynamicAccent) {
             css.push('  --sc-accent: ' + accent + ' !important;');
             css.push('  --sc-accent-rgb: ' + accentRgb + ' !important;');
         }
         css.push('  --sc-bg-rgb: ' + surfRgb + ' !important;');
         css.push('  --sc-surface: rgba(' + surfRgb + ', ' + surfAlpha + ') !important;');
         css.push('  --sc-surface-2: rgba(' + surfRgb + ', ' + surf2Alpha + ') !important;');
+        css.push('  --sc-scroll-track: transparent !important;');
         css.push('}');
+        css.push('html.sc-theme-custom, html.sc-theme-custom body { margin: 0 !important; padding-right: 0 !important; }');
+        css.push('html.sc-theme-custom body, html.sc-theme-custom #app, html.sc-theme-custom #content, html.sc-theme-custom .l-container.l-content, html.sc-theme-custom .l-fluid-fixed { min-height: 100vh !important; }');
 
         const regionSelectors = {
-            main: 'html.sc-theme-custom #content, html.sc-theme-custom .l-main, html.sc-theme-custom .l-fluid-fixed .l-main, html.sc-theme-custom .homeSduiEmbed',
+            main: 'html.sc-theme-custom .l-main, html.sc-theme-custom .l-fluid-fixed .l-main',
             sidebar: 'html.sc-theme-custom .l-sidebar-right',
-            header: 'html.sc-theme-custom .header, html.sc-theme-custom .header__inner',
+            header: 'html.sc-theme-custom .header',
             player: 'html.sc-theme-custom .playControls::before',
             lyrics: 'html.sc-theme-custom #sc-lyr-page .card, html.sc-theme-custom #sc-lyr-page .vibe, html.sc-theme-custom #sc-lyr-page .stage, html.sc-theme-custom #sc-lyr-page .top, html.sc-theme-custom #sc-lyr-page .isl'
         };
+
+        const rMain = pageCfg.regions.main;
+        const rSide = pageCfg.regions.sidebar;
+        const mainEn = !!(rMain && rMain.enabled);
+        const sideEn = !!(rSide && rSide.enabled);
+        const mainHasPhotos = !!(mainEn && rMain.photos && rMain.photos.length > 0);
+        const seamlessMainBg = mainHasPhotos && !sideEn;
+
+        if (!sideEn) {
+            css.push('html.sc-theme-custom .l-sidebar-right, html.sc-theme-custom .streamSidebar { background: transparent !important; background-color: transparent !important; box-shadow: none !important; border: 0 !important; }');
+        }
+        if (!mainEn) {
+            css.push('html.sc-theme-custom .l-main, html.sc-theme-custom #content, html.sc-theme-custom .l-container.l-content, html.sc-theme-custom .l-fluid-fixed, html.sc-theme-custom .homeSduiEmbed { background: transparent !important; background-color: transparent !important; box-shadow: none !important; }');
+        } else if (seamlessMainBg) {
+            css.push('html.sc-theme-custom .l-main, html.sc-theme-custom .l-fluid-fixed .l-main, html.sc-theme-custom .l-container.l-content, html.sc-theme-custom .l-fluid-fixed, html.sc-theme-custom .homeSduiEmbed { background: transparent !important; background-color: transparent !important; box-shadow: none !important; }');
+        } else {
+            css.push('html.sc-theme-custom #content, html.sc-theme-custom .l-container.l-content, html.sc-theme-custom .l-fluid-fixed, html.sc-theme-custom .homeSduiEmbed { background: transparent !important; background-color: transparent !important; box-shadow: none !important; }');
+        }
 
         const regionState = {};
         const rKeys = ['main', 'sidebar', 'header', 'player', 'lyrics'];
@@ -1658,18 +1994,26 @@ namespace SoundCloudDesktop
                 const rgb = hexToRgbStr(r.color || gen.surfaceTint || '#141418');
                 const alpha = (Math.max(0, Math.min(100, Number(r.opacity))) / 100).toFixed(2);
                 regionState[rk] = { enabled: true, rgb: rgb, alpha: parseFloat(alpha) };
-                let photoCss = '';
+                let ph = null;
+                let url = '';
                 if (r.photos && r.photos.length > 0) {
-                    const ph = r.photos[slideIndex % r.photos.length];
-                    const url = await dbGetPhoto(ph.id);
-                    if (url) photoCss = cssPhotoProps(url, ph);
+                    ph = r.photos[slideIndex % r.photos.length];
+                    url = await dbGetPhoto(ph.id);
                 }
                 if (rk === 'lyrics') {
                     css.push(regionSelectors.lyrics + ' { background-color: rgba(' + rgb + ', ' + alpha + ') !important; }');
-                    if (photoCss) {
-                        css.push('html.sc-theme-custom #sc-lyr-page { ' + photoCss + ' }');
+                    if (url) {
+                        css.push('html.sc-theme-custom #sc-lyr-page { ' + cssPhotoProps(url, ph) + ' }');
                     }
+                } else if (rk === 'main') {
+                    const bgCss = cssRegionBgProps(url, ph, rgb, alpha, true);
+                    const targetSel = (url && !sideEn) ? 'html.sc-theme-custom #content' : regionSelectors.main;
+                    css.push(targetSel + ' { ' + bgCss + ' min-height: 100vh !important; padding-bottom: ' + botPad + 'px !important; margin-bottom: 0 !important; }');
+                } else if (rk === 'sidebar') {
+                    const bgCss = cssRegionBgProps(url, ph, rgb, alpha, true);
+                    css.push(regionSelectors.sidebar + ' { ' + bgCss + ' padding-bottom: ' + botPad + 'px !important; margin-bottom: 0 !important; }');
                 } else {
+                    const photoCss = url ? cssPhotoProps(url, ph) : '';
                     css.push(regionSelectors[rk] + ' { background-color: rgba(' + rgb + ', ' + alpha + ') !important; ' + photoCss + ' }');
                 }
             } else {
@@ -1687,9 +2031,12 @@ namespace SoundCloudDesktop
         window.__scCustomStudioState = {
             surfaceRgb: surfRgb,
             surfaceAlpha: parseFloat(surfAlpha),
+            accent: accent,
+            accentRgb: accentRgb,
             main: regionState.main,
             sidebar: regionState.sidebar
         };
+        updateDynamicAccentVars();
         window.__scCustomStudioRev = studioRev;
     }
 
@@ -2282,7 +2629,7 @@ namespace SoundCloudDesktop
             return el.__scResolved;
         }
         if (!el.closest) return { key: 'global', label: 'Global', el: document.documentElement, block: null };
-        if (el.closest('#sc-design-drawer, #sc-design-topbar, #sc-studio-fab, #sc-design-handles, .sc-design-handle, .sc-design-move-grip, #sc-design-canvas-frame, #sc-design-canvas-bg, #sc-design-drag-shield, #sc-design-size-tip, #sc-design-snap-v, #sc-design-snap-h')) return null;
+        if (el.closest('#sc-design-drawer, #sc-design-topbar, #sc-design-qb-file, #scs-file-input, #sc-studio-fab, #sc-design-handles, .sc-design-handle, .sc-design-move-grip, #sc-design-canvas-frame, #sc-design-canvas-bg, #sc-design-drag-shield, #sc-design-size-tip, #sc-design-snap-v, #sc-design-snap-h')) return null;
         let match = el.closest('#sc-lyr-page.on, #scl-overlay');
         if (match) return { key: 'lyrics', label: 'Lyrics', el: match, block: null };
         match = el.closest('.playControls');
@@ -2301,7 +2648,7 @@ namespace SoundCloudDesktop
     }
 
     function isOwnDesignUi(target) {
-        return !!(target && target.closest && target.closest('#sc-design-drawer, #sc-design-topbar, #sc-studio-fab, #sc-design-handles, .sc-design-handle, .sc-design-move-grip, #sc-design-canvas-frame, #sc-design-canvas-bg, #sc-design-drag-shield, #sc-design-size-tip, #sc-design-snap-v, #sc-design-snap-h'));
+        return !!(target && target.closest && target.closest('#sc-design-drawer, #sc-design-topbar, #sc-design-qb-file, #scs-file-input, #sc-studio-fab, #sc-design-handles, .sc-design-handle, .sc-design-move-grip, #sc-design-canvas-frame, #sc-design-canvas-bg, #sc-design-drag-shield, #sc-design-size-tip, #sc-design-snap-v, #sc-design-snap-h'));
     }
 
     function openStudioModal() {
@@ -2385,10 +2732,11 @@ namespace SoundCloudDesktop
         drawer.id = 'sc-design-drawer';
 
         const qbFileInput = document.createElement('input');
+        qbFileInput.id = 'sc-design-qb-file';
         qbFileInput.type = 'file';
         qbFileInput.accept = 'image/*';
         qbFileInput.multiple = true;
-        qbFileInput.style.display = 'none';
+        qbFileInput.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;';
 
         // Append ALL Studio UI directly to document.documentElement OUTSIDE body so it stays crisp at 1:1 DPI
         rootEl.appendChild(canvasBg);
@@ -2472,6 +2820,7 @@ namespace SoundCloudDesktop
             } catch (_) {
                 return;
             }
+            if (typeof studioCfg.autoPhotoAccent !== 'boolean') studioCfg.autoPhotoAccent = true;
             resetGestureHistory();
             try {
                 localStorage.setItem(CFG_KEY, JSON.stringify(studioCfg));
@@ -3534,6 +3883,7 @@ namespace SoundCloudDesktop
             const beforeSnap = snapshotCfg();
             const pageObj = ensurePageObj(selPage);
             const regObj = pageObj.regions[rk];
+            if (!regObj) return;
             let added = 0;
             for (let i = 0; i < files.length; i++) {
                 try {
@@ -3545,11 +3895,20 @@ namespace SoundCloudDesktop
                     added++;
                 } catch (_) {}
             }
-            if (added > 0) pushSnapshot(beforeSnap);
-            if (rk === selRegion) selPhotoIdx = regObj.photos.length - 1;
-            saveConfig();
-            renderModal();
-            renderTopbar();
+            if (added > 0) {
+                pushSnapshot(beforeSnap);
+                if (rk === selRegion) {
+                    selPhotoIdx = regObj.photos.length - 1;
+                    if (selPage === '*' || normalizePath(selPage) === normalizePath(location.pathname || '/')) {
+                        slideIndex = selPhotoIdx;
+                    }
+                }
+                saveConfig();
+                if (!closed) {
+                    renderModal();
+                    renderTopbar();
+                }
+            }
         }
 
         qbFileInput.onchange = function () {
@@ -3841,6 +4200,7 @@ namespace SoundCloudDesktop
             const posXVal = posObj ? Math.round(Number(posObj.offsetX) || 0) : 0;
             const posYVal = posObj ? Math.round(Number(posObj.offsetY) || 0) : 0;
 
+            const displayAccent = getEffectiveAccent();
             drawer.innerHTML = ''
                 + '<div class=""scs-head"">'
                 + '  <div class=""scs-title"">Design Inspector</div>'
@@ -4013,7 +4373,7 @@ namespace SoundCloudDesktop
                     ? '    <div class=""scs-row"">'
                       + '      <button type=""button"" class=""scs-btn scs-btn-primary"" id=""scs-add-photos"">+ Add Photos</button>'
                       + '      <button type=""button"" class=""scs-btn"" id=""scs-reg-reset"">Reset Region</button>'
-                      + '      <input type=""file"" id=""scs-file-input"" accept=""image/*"" multiple style=""display:none"">'
+                      + '      <input type=""file"" id=""scs-file-input"" accept=""image/*"" multiple style=""position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;"">'
                       + '    </div>'
                       + '    <div class=""scs-photos"" id=""scs-photos-list""></div>'
                       + '    <div id=""scs-crop-mount""></div>'
@@ -4022,7 +4382,7 @@ namespace SoundCloudDesktop
                 + '  <div class=""scs-section"">'
                 + '    <div class=""scs-sec-title"">Global Appearance</div>'
                 + '    <div class=""scs-grid-colors"">'
-                + '      <div class=""scs-field""><label><span>Accent</span><span id=""scs-accent-val"">' + studioCfg.general.accent + '</span></label><input type=""color"" class=""scs-color"" id=""scs-accent"" value=""' + studioCfg.general.accent + '""></div>'
+                + '      <div class=""scs-field""><label><span>Accent</span><span id=""scs-accent-val"">' + displayAccent + '</span></label><div class=""scs-row"" style=""flex-wrap:nowrap;gap:6px""><input type=""color"" class=""scs-color"" id=""scs-accent"" value=""' + displayAccent + '""><label style=""display:inline-flex;align-items:center;gap:4px;font-size:10px;color:#b8b8c4;cursor:pointer;white-space:nowrap;user-select:none"" title=""Automatically extract accent color from active background photo""><input type=""checkbox"" id=""scs-auto-accent""' + (studioCfg.autoPhotoAccent ? ' checked' : '') + ' style=""margin:0;accent-color:var(--sc-accent,#a855f7)"">Auto from Photo</label></div></div>'
                 + '      <div class=""scs-field""><label><span>Tint</span><span id=""scs-tint-val"">' + studioCfg.general.surfaceTint + '</span></label><input type=""color"" class=""scs-color"" id=""scs-tint"" value=""' + studioCfg.general.surfaceTint + '""></div>'
                 + '    </div>'
                 + '    <div class=""scs-field""><label><span>Card / Surface Opacity</span><span id=""scs-op-val"">' + studioCfg.general.surfaceOpacity + '%</span></label><input type=""range"" min=""0"" max=""100"" id=""scs-op"" value=""' + studioCfg.general.surfaceOpacity + '""></div>'
@@ -4364,6 +4724,9 @@ namespace SoundCloudDesktop
                 flushGestureEdit();
                 const beforeSnap = snapshotCfg();
                 studioCfg = defaultConfig();
+                photoAccentSeq++;
+                currentAutoAccent = '';
+                currentAutoAccentPhotoId = '';
                 selPage = '*';
                 selRegion = 'global';
                 selectedEl = document.documentElement;
@@ -4381,11 +4744,33 @@ namespace SoundCloudDesktop
             drAccentEl.oninput = function (e) {
                 beginGestureEdit('dr-accent');
                 studioCfg.general.accent = e.target.value;
+                studioCfg.autoPhotoAccent = false;
+                currentAutoAccent = '';
+                currentAutoAccentPhotoId = '';
+                photoAccentSeq++;
+                const autoChk = drawer.querySelector('#scs-auto-accent');
+                if (autoChk) autoChk.checked = false;
                 drawer.querySelector('#scs-accent-val').textContent = e.target.value;
                 saveConfig();
                 updateHistoryButtons();
             };
             drAccentEl.onchange = function () { commitGestureEdit('dr-accent'); };
+            const drAutoAccentEl = drawer.querySelector('#scs-auto-accent');
+            if (drAutoAccentEl) {
+                drAutoAccentEl.onchange = function (e) {
+                    flushGestureEdit();
+                    const beforeSnap = snapshotCfg();
+                    studioCfg.autoPhotoAccent = !!e.target.checked;
+                    if (!studioCfg.autoPhotoAccent) {
+                        currentAutoAccent = '';
+                        currentAutoAccentPhotoId = '';
+                        photoAccentSeq++;
+                    }
+                    pushSnapshot(beforeSnap);
+                    saveConfig();
+                    updateHistoryButtons();
+                };
+            }
             const drTintEl = drawer.querySelector('#scs-tint');
             drTintEl.oninput = function (e) {
                 beginGestureEdit('dr-tint');
@@ -4490,7 +4875,10 @@ namespace SoundCloudDesktop
             const fileInput = drawer.querySelector('#scs-file-input');
             const addPhotosBtn = drawer.querySelector('#scs-add-photos');
             if (addPhotosBtn && fileInput) {
-                addPhotosBtn.onclick = function () { fileInput.click(); };
+                addPhotosBtn.onclick = function () {
+                    fileInput.value = '';
+                    fileInput.click();
+                };
                 fileInput.onchange = function () {
                     const files = Array.from(fileInput.files || []);
                     addPhotosToRegion(files, selRegion);
@@ -4512,6 +4900,10 @@ namespace SoundCloudDesktop
                     imgDiv.title = 'Click to crop / position';
                     imgDiv.onclick = function () {
                         selPhotoIdx = (selPhotoIdx === idx) ? -1 : idx;
+                        if (selPhotoIdx !== -1 && (selPage === '*' || normalizePath(selPage) === normalizePath(location.pathname || '/'))) {
+                            slideIndex = idx;
+                            applyStudioAll(true);
+                        }
                         renderModal();
                     };
                     dbGetPhoto(ph.id).then(function (u) {
@@ -4586,7 +4978,7 @@ namespace SoundCloudDesktop
                     + '<div class=""scs-crop-frame"" id=""scs-crop-frame""><div class=""scs-crop-hint"" id=""scs-crop-hint"">Drag (' + Math.round(ph.posX) + '%, ' + Math.round(ph.posY) + '%)</div></div>'
                     + '<div class=""scs-row"">'
                     + '  <span style=""color:#b8b8c4"">Zoom: <b id=""scs-crop-zoom-val"">' + Math.round(ph.zoom) + '%</b></span>'
-                    + '  <input type=""range"" min=""100"" max=""300"" id=""scs-crop-zoom"" value=""' + Math.round(ph.zoom) + '"" style=""flex:1;accent-color:var(--sc-accent,#a855f7)"">'
+                    + '  <input type=""range"" min=""25"" max=""300"" id=""scs-crop-zoom"" value=""' + Math.round(ph.zoom) + '"" style=""flex:1;accent-color:var(--sc-accent,#a855f7)"">'
                     + '</div>';
                 cropMount.appendChild(box);
 
@@ -4638,9 +5030,10 @@ namespace SoundCloudDesktop
 
                 zoomInput.oninput = function (ev) {
                     beginGestureEdit('crop-zoom');
-                    ph.zoom = Number(ev.target.value);
+                    ph.zoom = Math.max(25, Math.min(300, Number(ev.target.value) || 100));
                     zoomVal.textContent = Math.round(ph.zoom) + '%';
-                    frame.style.backgroundSize = ph.zoom <= 101 ? 'cover' : (ph.zoom.toFixed(0) + '%');
+                    frame.style.backgroundSize = ph.zoom.toFixed(0) + '% auto';
+                    frame.style.backgroundRepeat = 'no-repeat';
                     saveConfig();
                     updateHistoryButtons();
                 };

@@ -468,21 +468,6 @@ namespace SoundCloudDesktop
             html.sc-theme-custom #sc-desktop-custom-bg-dim {
                 display: block;
             }
-            html.sc-theme-custom body,
-            html.sc-theme-custom #app,
-            html.sc-theme-custom #content,
-            html.sc-theme-custom .l-container,
-            html.sc-theme-custom .l-content,
-            html.sc-theme-custom .l-main,
-            html.sc-theme-custom .l-sidebar-right,
-            html.sc-theme-custom .l-fluid-fixed,
-            html.sc-theme-custom .stream__list,
-            html.sc-theme-custom .home,
-            html.sc-theme-custom .homeMain,
-            html.sc-theme-custom .trendingByGenre,
-            html.sc-theme-custom .likesModule {
-                background-color: transparent !important;
-            }
 
             /* Map SoundCloud native CSS custom properties so buttons/toggles/icons follow theme */
             html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom),
@@ -550,10 +535,61 @@ namespace SoundCloudDesktop
                 border-color: var(--sc-border) !important;
             }
 
+            /* Custom theme: keep layout shells transparent so global wallpaper flows seamlessly edge-to-edge without stacked tint or sidebar seam */
+            html.sc-theme-custom {
+                background-color: #0d0d10 !important;
+                --sc-scroll-track: transparent;
+                margin: 0 !important;
+                padding-right: 0 !important;
+                width: 100% !important;
+                min-height: 100vh !important;
+            }
+            html.sc-theme-custom ::-webkit-scrollbar-track {
+                background: transparent !important;
+            }
+            html.sc-theme-custom body {
+                margin: 0 !important;
+                padding-right: 0 !important;
+                width: 100% !important;
+            }
+            html.sc-theme-custom body,
+            html.sc-theme-custom #app,
+            html.sc-theme-custom #content,
+            html.sc-theme-custom .l-container,
+            html.sc-theme-custom .l-content,
+            html.sc-theme-custom .l-main,
+            html.sc-theme-custom .l-sidebar-right,
+            html.sc-theme-custom .streamSidebar,
+            html.sc-theme-custom .l-fluid-fixed,
+            html.sc-theme-custom .stream__list,
+            html.sc-theme-custom .home,
+            html.sc-theme-custom .homeMain,
+            html.sc-theme-custom .trendingByGenre,
+            html.sc-theme-custom .likesModule,
+            html.sc-theme-custom .lazyLoadingList,
+            html.sc-theme-custom .l-inner-fullwidth,
+            html.sc-theme-custom .sc-background-dark,
+            html.sc-theme-custom .sc-background-light,
+            html.sc-theme-custom .sc-background-white {
+                background: transparent !important;
+                background-color: transparent !important;
+                box-shadow: none !important;
+            }
+            html.sc-theme-custom .l-sidebar-right,
+            html.sc-theme-custom .streamSidebar {
+                border: 0 !important;
+            }
+            html.sc-theme-custom body,
+            html.sc-theme-custom #app,
+            html.sc-theme-custom #content,
+            html.sc-theme-custom .l-container.l-content,
+            html.sc-theme-custom .l-fluid-fixed {
+                min-height: 100vh !important;
+            }
+
             html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .soundList__item,
             html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sound__body,
             html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .header,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .header__inner,
             html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .modal__modal,
             html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .dropdownContent,
             html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .commentForm__wrapper,
@@ -631,11 +667,24 @@ namespace SoundCloudDesktop
             }
 
             /* Modern frosted SoundCloud redesign across themed modes */
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .header,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .header__inner {
-                background-color: rgba(var(--sc-bg-rgb), 0.78) !important;
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .header {
+                background-color: rgba(var(--sc-bg-rgb, 24, 24, 24), 0.56) !important;
                 backdrop-filter: blur(18px) saturate(1.4) !important;
+                -webkit-backdrop-filter: blur(18px) saturate(1.4) !important;
                 border-bottom: 1px solid var(--sc-border) !important;
+            }
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .header__inner,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .header__left,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .header__middle,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .header__right,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .header__logo,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .header__navMenu,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .header__userNav {
+                background: transparent !important;
+                background-color: transparent !important;
+                backdrop-filter: none !important;
+                -webkit-backdrop-filter: none !important;
+                border-bottom: 0 !important;
             }
             html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playableTile,
             html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .audibleTile,
@@ -4095,7 +4144,7 @@ namespace SoundCloudDesktop
             applyThemeClass(themeId);
             ensureStyle();
             applyCustomBgLayer();
-            if (window.__scDesktopDynamicAccent) sampleCoverAccent();
+            if (window.__scDesktopDynamicAccent && !window.__scPhotoAccentActive) sampleCoverAccent();
         },
         setCustomBg: function (dataUri, dim, blur) {
             window.__scDesktopCustomBg = {
@@ -4195,6 +4244,7 @@ namespace SoundCloudDesktop
     let __lastAccentSrc = '';
     function clearDynamicAccent() {
         __lastAccentSrc = '';
+        if (window.__scPhotoAccentActive) return;
         try {
             const root = document.documentElement;
             if (root && root.style) {
@@ -4205,7 +4255,7 @@ namespace SoundCloudDesktop
     }
 
     function sampleCoverAccent() {
-        if (!window.__scDesktopDynamicAccent) return;
+        if (!window.__scDesktopDynamicAccent || window.__scPhotoAccentActive) return;
         try {
             const img = document.querySelector('.playbackSoundBadge__avatar img, .playbackSoundBadge .sc-artwork img, .fullHero__artwork img');
             if (!img || !img.complete || !img.naturalWidth) return;
@@ -4234,7 +4284,7 @@ namespace SoundCloudDesktop
                         b += data[i + 2];
                         n++;
                     }
-                    if (n > 0 && window.__scDesktopDynamicAccent) {
+                    if (n > 0 && window.__scDesktopDynamicAccent && !window.__scPhotoAccentActive) {
                         r = Math.round(r / n);
                         g = Math.round(g / n);
                         b = Math.round(b / n);
@@ -4272,6 +4322,13 @@ namespace SoundCloudDesktop
             const isHomeSdui = embedPath.indexOf('home-sdui') !== -1;
             const key = id + ':' + studioRev + (isCreditTracker ? ':ct' : (isHomeSdui ? ':hs' : ''));
             root.setAttribute('data-sc-embed', id);
+            if (id === 'custom' && studioState && studioState.accent) {
+                root.style.setProperty('--sc-accent', studioState.accent, 'important');
+                if (studioState.accentRgb) root.style.setProperty('--sc-accent-rgb', studioState.accentRgb, 'important');
+            } else {
+                root.style.removeProperty('--sc-accent');
+                root.style.removeProperty('--sc-accent-rgb');
+            }
             if (isCreditTracker) {
                 root.setAttribute('data-sc-embed-kind', 'credit-tracker');
                 if (id === 'custom' && studioState && studioState.sidebar && studioState.sidebar.enabled) {
@@ -4410,7 +4467,7 @@ namespace SoundCloudDesktop
         } catch (_) {}
     }
 
-    setInterval(function () { syncThemeClass(); scDeskEmbedRemap(); pushStateIfChanged(false); if (window.__scDesktopDynamicAccent) sampleCoverAccent(); }, 900);
+    setInterval(function () { syncThemeClass(); scDeskEmbedRemap(); pushStateIfChanged(false); if (window.__scDesktopDynamicAccent && !window.__scPhotoAccentActive) sampleCoverAccent(); }, 900);
 })();
 ";
     }
