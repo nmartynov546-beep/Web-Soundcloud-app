@@ -22,6 +22,10 @@ namespace SoundCloudDesktop
         public double ZoomFactor = 1.0;
         public string HomeUrl = "https://soundcloud.com/discover";
         public string ThemeId = "original";
+        public string CustomBgPath = "";
+        public int CustomBgDim = 55;
+        public int CustomBgBlur = 8;
+        public bool DynamicCoverAccent = false;
         public string LyricsProvider = "lrclib";
         public string YandexMusicToken = "";
         public string AudioQuality = "high";
@@ -33,6 +37,11 @@ namespace SoundCloudDesktop
         public bool AutoRegionUnlock = true;
         public bool DiscordRpcEnabled = true;
         public bool GlobalHotkeysEnabled = true;
+        public string ToolbarHidden = "";
+        public string ToolbarOrder = "";
+        public string ToolbarSize = "M";
+        public int ToolbarHeight = 0;
+        public string ToolbarBgColor = "";
 
         public static string AppDataRoot
         {
@@ -94,6 +103,14 @@ namespace SoundCloudDesktop
                 {
                     s.ThemeId = ThemeCatalog.GetById(themeId).Id;
                 }
+                string customBgPath;
+                if (map.TryGetValue("CustomBgPath", out customBgPath))
+                {
+                    s.CustomBgPath = customBgPath.Trim();
+                }
+                s.CustomBgDim = Math.Max(0, Math.Min(90, ReadInt(map, "CustomBgDim", s.CustomBgDim)));
+                s.CustomBgBlur = Math.Max(0, Math.Min(24, ReadInt(map, "CustomBgBlur", s.CustomBgBlur)));
+                s.DynamicCoverAccent = ReadBool(map, "DynamicCoverAccent", false);
                 string lyricsProvider;
                 if (map.TryGetValue("LyricsProvider", out lyricsProvider))
                 {
@@ -130,6 +147,27 @@ namespace SoundCloudDesktop
                 s.AutoRegionUnlock = ReadBool(map, "AutoRegionUnlock", true);
                 s.DiscordRpcEnabled = ReadBool(map, "DiscordRpcEnabled", true);
                 s.GlobalHotkeysEnabled = ReadBool(map, "GlobalHotkeysEnabled", true);
+                string tbHidden;
+                if (map.TryGetValue("ToolbarHidden", out tbHidden))
+                {
+                    s.ToolbarHidden = tbHidden.Trim();
+                }
+                string tbOrder;
+                if (map.TryGetValue("ToolbarOrder", out tbOrder))
+                {
+                    s.ToolbarOrder = tbOrder.Trim();
+                }
+                string tbSize;
+                if (map.TryGetValue("ToolbarSize", out tbSize))
+                {
+                    s.ToolbarSize = NormalizeToolbarSize(tbSize);
+                }
+                s.ToolbarHeight = NormalizeToolbarHeight(ReadInt(map, "ToolbarHeight", 0));
+                string tbBg;
+                if (map.TryGetValue("ToolbarBgColor", out tbBg))
+                {
+                    s.ToolbarBgColor = NormalizeHexColor(tbBg);
+                }
             }
             catch
             {
@@ -158,6 +196,13 @@ namespace SoundCloudDesktop
                 sb.AppendLine("ZoomFactor=" + ZoomFactor.ToString("0.00", CultureInfo.InvariantCulture));
                 sb.AppendLine("HomeUrl=" + HomeUrl);
                 sb.AppendLine("ThemeId=" + ThemeCatalog.GetById(ThemeId).Id);
+                if (!string.IsNullOrEmpty(CustomBgPath))
+                {
+                    sb.AppendLine("CustomBgPath=" + CustomBgPath.Trim());
+                }
+                sb.AppendLine("CustomBgDim=" + Math.Max(0, Math.Min(90, CustomBgDim)).ToString(CultureInfo.InvariantCulture));
+                sb.AppendLine("CustomBgBlur=" + Math.Max(0, Math.Min(24, CustomBgBlur)).ToString(CultureInfo.InvariantCulture));
+                sb.AppendLine("DynamicCoverAccent=" + DynamicCoverAccent.ToString());
                 sb.AppendLine("LyricsProvider=" + (string.Equals(LyricsProvider, "yandex", StringComparison.OrdinalIgnoreCase) ? "yandex" : "lrclib"));
                 if (!string.IsNullOrEmpty(YandexMusicToken))
                 {
@@ -175,6 +220,24 @@ namespace SoundCloudDesktop
                 sb.AppendLine("AutoRegionUnlock=" + AutoRegionUnlock);
                 sb.AppendLine("DiscordRpcEnabled=" + DiscordRpcEnabled);
                 sb.AppendLine("GlobalHotkeysEnabled=" + GlobalHotkeysEnabled);
+                if (!string.IsNullOrEmpty(ToolbarHidden))
+                {
+                    sb.AppendLine("ToolbarHidden=" + ToolbarHidden.Trim());
+                }
+                if (!string.IsNullOrEmpty(ToolbarOrder))
+                {
+                    sb.AppendLine("ToolbarOrder=" + ToolbarOrder.Trim());
+                }
+                sb.AppendLine("ToolbarSize=" + NormalizeToolbarSize(ToolbarSize));
+                if (ToolbarHeight > 0)
+                {
+                    sb.AppendLine("ToolbarHeight=" + NormalizeToolbarHeight(ToolbarHeight).ToString(CultureInfo.InvariantCulture));
+                }
+                string normTbBg = NormalizeHexColor(ToolbarBgColor);
+                if (!string.IsNullOrEmpty(normTbBg))
+                {
+                    sb.AppendLine("ToolbarBgColor=" + normTbBg);
+                }
                 File.WriteAllText(SettingsPath, sb.ToString(), Encoding.UTF8);
             }
             catch
@@ -188,6 +251,34 @@ namespace SoundCloudDesktop
             if (string.IsNullOrEmpty(val)) return "high";
             string norm = val.Trim().ToLowerInvariant();
             return (norm == "auto" || norm == "mp3" || norm == "high") ? norm : "high";
+        }
+
+        public static string NormalizeToolbarSize(string val)
+        {
+            if (string.IsNullOrEmpty(val)) return "M";
+            string norm = val.Trim().ToUpperInvariant();
+            return (norm == "S" || norm == "M" || norm == "L") ? norm : "M";
+        }
+
+        public static int NormalizeToolbarHeight(int val)
+        {
+            if (val <= 0) return 0;
+            return Math.Max(32, Math.Min(64, val));
+        }
+
+        public static string NormalizeHexColor(string val)
+        {
+            if (string.IsNullOrWhiteSpace(val)) return "";
+            string s = val.Trim();
+            if (!s.StartsWith("#", StringComparison.Ordinal)) s = "#" + s;
+            if (s.Length != 7) return "";
+            for (int i = 1; i < 7; i++)
+            {
+                char c = s[i];
+                bool isHex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+                if (!isHex) return "";
+            }
+            return s.ToLowerInvariant();
         }
 
         public static string NormalizeProxyScope(string val)

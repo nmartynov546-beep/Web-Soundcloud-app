@@ -1206,6 +1206,68 @@
     updateUiFromState();
   }
 
+  const fftReadBufs = new WeakMap();
+  window.__awGetFftData = function () {
+    const playing = anyPlaying();
+    if (playing && !chains.size) {
+      ensureGraph();
+      scanExistingMedia();
+    }
+    let bestAnalyser = null;
+    let bestCtx = null;
+    let bestBins = null;
+    let bestMax = 0;
+    chains.forEach(chain => {
+      if (!chain || !chain.ctx || chain.ctx.state !== 'running' || !chain.analyser) return;
+      try {
+        const len = chain.analyser.frequencyBinCount;
+        let b = fftReadBufs.get(chain.analyser);
+        if (!b || b.length !== len) {
+          b = new Uint8Array(len);
+          fftReadBufs.set(chain.analyser, b);
+        }
+        chain.analyser.getByteFrequencyData(b);
+        let m = 0;
+        for (let i = 0; i < len; i++) {
+          if (b[i] > m) m = b[i];
+        }
+        if (m > bestMax || !bestBins) {
+          bestMax = m;
+          bestBins = b;
+          bestAnalyser = chain.analyser;
+          bestCtx = chain.ctx;
+        }
+      } catch (_) {}
+    });
+    if (!bestBins && analyser) {
+      try {
+        const len = analyser.frequencyBinCount;
+        let b = fftReadBufs.get(analyser);
+        if (!b || b.length !== len) {
+          b = new Uint8Array(len);
+          fftReadBufs.set(analyser, b);
+        }
+        analyser.getByteFrequencyData(b);
+        let m = 0;
+        for (let i = 0; i < len; i++) {
+          if (b[i] > m) m = b[i];
+        }
+        bestMax = m;
+        bestBins = b;
+        bestAnalyser = analyser;
+        bestCtx = ctx;
+      } catch (_) {}
+    }
+    if (!bestBins || !bestAnalyser) return null;
+    return {
+      bins: bestBins,
+      sampleRate: (bestCtx && bestCtx.sampleRate) ? bestCtx.sampleRate : 48000,
+      fftSize: bestAnalyser.fftSize || 512,
+      playing: playing,
+      peak: bestMax
+    };
+  };
+
   window.__awGetSpectrum = function (barCount) {
     const count = Math.max(8, Math.min(64, Number(barCount) || 48));
     if (!state.visualizer) return [];

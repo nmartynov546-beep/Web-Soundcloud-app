@@ -10,7 +10,7 @@ namespace SoundCloudDesktop
     window.__scDesktopInit = true;
 
     const STYLE_ID = 'sc-desktop-injected-style';
-    const THEME_IDS = ['aurawave', 'retro', 'snoop', 'yandex', 'dark', 'amoled', 'light', 'cyber', 'ocean'];
+    const THEME_IDS = ['aurawave', 'retro', 'snoop', 'yandex', 'dark', 'amoled', 'light', 'cyber', 'ocean', 'graphite', 'nord', 'dracula', 'gruvbox', 'forest', 'sakura', 'paper', 'custom'];
 
     if (typeof window.__scDesktopThemeId !== 'string') {
         window.__scDesktopThemeId = 'original';
@@ -23,6 +23,12 @@ namespace SoundCloudDesktop
     }
     if (typeof window.__awUserPaused !== 'boolean') {
         window.__awUserPaused = false;
+    }
+    if (typeof window.__scDesktopDynamicAccent !== 'boolean') {
+        window.__scDesktopDynamicAccent = false;
+    }
+    if (!window.__scDesktopCustomBg) {
+        window.__scDesktopCustomBg = { dataUri: '', dim: 55, blur: 8 };
     }
 
     function isAnyPlaybackActive() {
@@ -126,14 +132,16 @@ namespace SoundCloudDesktop
         }
         try {
             root.dataset.scTheme = resolved;
-            root.dataset.scDark = (resolved === 'light') ? '0' : '1';
+            root.dataset.scDark = (resolved === 'light' || resolved === 'paper') ? '0' : '1';
         } catch (_) {}
     }
 
     function syncThemeClass() {
         const root = document.documentElement;
         if (!root || !root.classList) return;
-        const resolved = normalizeThemeId(window.__scDesktopThemeId);
+        let themeSrc = window.__scDesktopThemeId;
+        try { if (window.top !== window && window.top.__scDesktopThemeId) themeSrc = window.top.__scDesktopThemeId; } catch (_) {}
+        const resolved = normalizeThemeId(themeSrc);
         const expected = resolved !== 'original' ? ('sc-theme-' + resolved) : null;
         const classes = Array.prototype.slice.call(root.classList);
         let hasExpected = expected === null;
@@ -319,10 +327,166 @@ namespace SoundCloudDesktop
                 --sc-scroll-track: #091018;
                 --sc-scroll-thumb: #263d56;
             }
+            html.sc-theme-graphite {
+                color-scheme: dark;
+                --sc-bg: #1e1f22;
+                --sc-bg-rgb: 30, 31, 34;
+                --sc-surface: #2b2d31;
+                --sc-surface-2: #35373c;
+                --sc-border: #383a40;
+                --sc-text: #f2f3f5;
+                --sc-muted: #949ba4;
+                --sc-accent: #60a5fa;
+                --sc-accent-rgb: 96, 165, 250;
+                --sc-accent-text: #0b1220;
+                --sc-scroll-track: #1e1f22;
+                --sc-scroll-thumb: #404249;
+            }
+            html.sc-theme-nord {
+                color-scheme: dark;
+                --sc-bg: #1b222c;
+                --sc-bg-rgb: 27, 34, 44;
+                --sc-surface: #242d3a;
+                --sc-surface-2: #2e3847;
+                --sc-border: #344052;
+                --sc-text: #eceff4;
+                --sc-muted: #9aa5b8;
+                --sc-accent: #88c0d0;
+                --sc-accent-rgb: 136, 192, 208;
+                --sc-accent-text: #0f1720;
+                --sc-scroll-track: #1b222c;
+                --sc-scroll-thumb: #3b4759;
+            }
+            html.sc-theme-dracula {
+                color-scheme: dark;
+                --sc-bg: #1e1f29;
+                --sc-bg-rgb: 30, 31, 41;
+                --sc-surface: #282a36;
+                --sc-surface-2: #343746;
+                --sc-border: #3b3e52;
+                --sc-text: #f8f8f2;
+                --sc-muted: #9fa3bd;
+                --sc-accent: #bd93f9;
+                --sc-accent-rgb: 189, 147, 249;
+                --sc-accent-text: #151020;
+                --sc-scroll-track: #1e1f29;
+                --sc-scroll-thumb: #44475a;
+            }
+            html.sc-theme-gruvbox {
+                color-scheme: dark;
+                --sc-bg: #1d2021;
+                --sc-bg-rgb: 29, 32, 33;
+                --sc-surface: #282828;
+                --sc-surface-2: #363432;
+                --sc-border: #3c3836;
+                --sc-text: #ebdbb2;
+                --sc-muted: #a89984;
+                --sc-accent: #d79921;
+                --sc-accent-rgb: 215, 153, 33;
+                --sc-accent-text: #1a1407;
+                --sc-scroll-track: #1d2021;
+                --sc-scroll-thumb: #45403d;
+            }
+            html.sc-theme-forest {
+                color-scheme: dark;
+                --sc-bg: #141b17;
+                --sc-bg-rgb: 20, 27, 23;
+                --sc-surface: #1d2621;
+                --sc-surface-2: #26322b;
+                --sc-border: #2e3d34;
+                --sc-text: #e8f1eb;
+                --sc-muted: #8ea395;
+                --sc-accent: #73b088;
+                --sc-accent-rgb: 115, 176, 136;
+                --sc-accent-text: #0b1610;
+                --sc-scroll-track: #141b17;
+                --sc-scroll-thumb: #34443b;
+            }
+            html.sc-theme-sakura {
+                color-scheme: dark;
+                --sc-bg: #1d171c;
+                --sc-bg-rgb: 29, 23, 28;
+                --sc-surface: #282026;
+                --sc-surface-2: #342a32;
+                --sc-border: #3d303a;
+                --sc-text: #f5ecf0;
+                --sc-muted: #ae9aa4;
+                --sc-accent: #d98ea8;
+                --sc-accent-rgb: 217, 142, 168;
+                --sc-accent-text: #1f0e16;
+                --sc-scroll-track: #1d171c;
+                --sc-scroll-thumb: #463843;
+            }
+            html.sc-theme-paper {
+                color-scheme: light;
+                --sc-bg: #ffffff;
+                --sc-bg-rgb: 255, 255, 255;
+                --sc-surface: #f3f3f3;
+                --sc-surface-2: #e9e9ec;
+                --sc-border: #e0e0e4;
+                --sc-text: #1f2328;
+                --sc-muted: #57606a;
+                --sc-accent: #ff5500;
+                --sc-accent-rgb: 255, 85, 0;
+                --sc-accent-text: #ffffff;
+                --sc-scroll-track: #f3f3f3;
+                --sc-scroll-thumb: #c8c8d0;
+            }
+            html.sc-theme-custom {
+                color-scheme: dark;
+                --sc-bg: rgba(14, 14, 20, 0.52);
+                --sc-bg-rgb: 14, 14, 20;
+                --sc-surface: rgba(20, 20, 28, 0.72);
+                --sc-surface-2: rgba(34, 34, 46, 0.78);
+                --sc-border: rgba(255, 255, 255, 0.12);
+                --sc-text: #f2f3f7;
+                --sc-muted: #b0b4c2;
+                --sc-accent: #60a5fa;
+                --sc-accent-rgb: 96, 165, 250;
+                --sc-accent-text: #0b1220;
+                --sc-scroll-track: rgba(14, 14, 20, 0.5);
+                --sc-scroll-thumb: rgba(255, 255, 255, 0.22);
+            }
+            #sc-desktop-custom-bg {
+                position: fixed;
+                inset: -24px;
+                z-index: -2;
+                background-size: cover;
+                background-position: center;
+                background-repeat: no-repeat;
+                pointer-events: none;
+                display: none;
+            }
+            #sc-desktop-custom-bg-dim {
+                position: fixed;
+                inset: 0;
+                z-index: -1;
+                pointer-events: none;
+                display: none;
+            }
+            html.sc-theme-custom #sc-desktop-custom-bg,
+            html.sc-theme-custom #sc-desktop-custom-bg-dim {
+                display: block;
+            }
+            html.sc-theme-custom body,
+            html.sc-theme-custom #app,
+            html.sc-theme-custom #content,
+            html.sc-theme-custom .l-container,
+            html.sc-theme-custom .l-content,
+            html.sc-theme-custom .l-main,
+            html.sc-theme-custom .l-sidebar-right,
+            html.sc-theme-custom .l-fluid-fixed,
+            html.sc-theme-custom .stream__list,
+            html.sc-theme-custom .home,
+            html.sc-theme-custom .homeMain,
+            html.sc-theme-custom .trendingByGenre,
+            html.sc-theme-custom .likesModule {
+                background-color: transparent !important;
+            }
 
             /* Map SoundCloud native CSS custom properties so buttons/toggles/icons follow theme */
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean),
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) body {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom),
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) body {
                 --special-color: var(--sc-accent);
                 --special-rgb: var(--sc-accent-rgb);
                 --font-special-color: var(--sc-accent);
@@ -363,94 +527,170 @@ namespace SoundCloudDesktop
             }
 
             /* Scoped theme styles (shared across all non-original themes via CSS variables) */
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) body,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) #app,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) #content,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .l-container,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .l-content,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .l-main,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .l-sidebar-right,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .l-fluid-fixed,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .stream__list {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) body,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) #app,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) #content,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .l-container,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .l-content,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .l-main,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .l-sidebar-right,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .l-fluid-fixed,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .stream__list,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .home,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .homeMain,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .trendingByGenre,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .likesModule,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .lazyLoadingList,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .l-inner-fullwidth,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-background-dark,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-background-light,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-background-white {
                 background-color: var(--sc-bg) !important;
                 color: var(--sc-text) !important;
                 border-color: var(--sc-border) !important;
             }
 
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .soundList__item,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sound__body,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playControls,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playControls__inner,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playControls__bg,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .header,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .header__inner,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .modal__modal,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .dropdownContent,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .commentForm__wrapper,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .listenEngagement,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .trackItem,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .compactTrackListItem,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sidebarModule,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .whoToFollowModule,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .mixedSelectionModule,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .recentlyPlayedModule,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playableTile,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .audibleTile,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .tileGallery__sliderPanel,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .queue,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .queue__panel,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .queueItemView,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .artistTools,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .insightsModule {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .soundList__item,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sound__body,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .header,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .header__inner,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .modal__modal,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .dropdownContent,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .commentForm__wrapper,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .listenEngagement,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .trackItem,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .compactTrackListItem,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sidebarModule,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .whoToFollowModule,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .mixedSelectionModule,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .recentlyPlayedModule,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playableTile,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .audibleTile,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .tileGallery__sliderPanel,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .queue,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .queue__panel,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .queueItemView,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .artistTools,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .artistTools__item,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .artistTools__tile,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .artistToolsModule,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .insightsModule,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .artistInsights,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .creatorInsights,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .trendingByGenre__item,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .trendingByGenre__chip,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .likesModule__item,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .mixedSelectionModule__content,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-button-secondary,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-button-tertiary {
                 background-color: var(--sc-surface) !important;
                 color: var(--sc-text) !important;
                 border-color: var(--sc-border) !important;
             }
 
+            /* Ensure light themes override SoundCloud dark-mode tokens and nested dark containers */
+            html[data-sc-dark=""0""],
+            html[data-sc-dark=""0""] body,
+            html[data-sc-dark=""0""] .theme-dark,
+            html[data-sc-dark=""0""] [data-theme=""dark""] {
+                color-scheme: light !important;
+                --color-background: var(--sc-bg) !important;
+                --color-surface: var(--sc-surface) !important;
+                --color-surface-hover: var(--sc-surface-2) !important;
+                --color-text: var(--sc-text) !important;
+                --color-text-secondary: var(--sc-muted) !important;
+                --background-base-color: var(--sc-bg) !important;
+                --background-surface: var(--sc-surface) !important;
+                --background-surface-color: var(--sc-bg) !important;
+                --background-dark-color: var(--sc-bg) !important;
+                --surface-dark-color: var(--sc-surface) !important;
+                --surface-primary: var(--sc-surface) !important;
+                --surface-secondary: var(--sc-surface-2) !important;
+                --font-primary-color: var(--sc-text) !important;
+                --font-secondary-color: var(--sc-muted) !important;
+                --font-dark-color: var(--sc-text) !important;
+                --border-primary: var(--sc-border) !important;
+                --border-secondary: var(--sc-border) !important;
+            }
+            html[data-sc-dark=""0""] .theme-dark,
+            html[data-sc-dark=""0""] [data-theme=""dark""],
+            html[data-sc-dark=""0""] .home *,
+            html[data-sc-dark=""0""] .mixedSelectionModule *,
+            html[data-sc-dark=""0""] .trendingByGenre *,
+            html[data-sc-dark=""0""] .likesModule *,
+            html[data-sc-dark=""0""] .artistTools *,
+            html[data-sc-dark=""0""] .insightsModule * {
+                border-color: var(--sc-border) !important;
+            }
+            html[data-sc-dark=""0""] .mixedSelectionModule,
+            html[data-sc-dark=""0""] .trendingByGenre,
+            html[data-sc-dark=""0""] .likesModule,
+            html[data-sc-dark=""0""] .artistTools,
+            html[data-sc-dark=""0""] .insightsModule {
+                color: var(--sc-text) !important;
+            }
+
             /* Modern frosted SoundCloud redesign across themed modes */
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .header,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .header__inner {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .header,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .header__inner {
                 background-color: rgba(var(--sc-bg-rgb), 0.78) !important;
                 backdrop-filter: blur(18px) saturate(1.4) !important;
                 border-bottom: 1px solid var(--sc-border) !important;
             }
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playableTile,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .audibleTile,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sound__body,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sidebarModule,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .whoToFollowModule,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .mixedSelectionModule,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .recentlyPlayedModule {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playableTile,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .audibleTile,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sound__body,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sidebarModule,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .whoToFollowModule,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .mixedSelectionModule,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .recentlyPlayedModule {
                 border-radius: 14px !important;
                 border: 1px solid var(--sc-border) !important;
                 transition: transform .22s cubic-bezier(.22,1,.36,1), box-shadow .22s ease, border-color .22s ease !important;
             }
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playableTile:hover,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .audibleTile:hover {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playableTile:hover,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .audibleTile:hover {
                 transform: translateY(-3px) !important;
                 border-color: rgba(var(--sc-accent-rgb), 0.55) !important;
                 box-shadow: 0 12px 28px rgba(0, 0, 0, 0.34) !important;
             }
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playableTile__artwork,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .audibleTile__artwork {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playableTile__artwork,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .audibleTile__artwork {
                 border-radius: 10px !important;
                 overflow: hidden !important;
             }
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playControls__bg {
-                background-color: rgba(var(--sc-bg-rgb), 0.84) !important;
-                backdrop-filter: blur(22px) saturate(1.5) !important;
-                -webkit-backdrop-filter: blur(22px) saturate(1.5) !important;
-                border-top: 1px solid rgba(var(--sc-accent-rgb), 0.24) !important;
-                box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.32) !important;
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playControls {
+                isolation: isolate !important;
             }
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playControls,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playControls__wrapper,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playControls__inner {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playControls::before {
+                content: '' !important;
+                position: absolute !important;
+                inset: 0 !important;
+                z-index: -1 !important;
+                pointer-events: none !important;
+                border-radius: inherit !important;
+                background-color: rgba(var(--sc-toolbar-rgb, var(--sc-bg-rgb, 24, 24, 24)), 0.78) !important;
+                backdrop-filter: blur(18px) saturate(1.4) !important;
+                -webkit-backdrop-filter: blur(18px) saturate(1.4) !important;
+                border-top: 1px solid var(--sc-border) !important;
+            }
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playControls,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playControls__bg,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playControls__wrapper,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playControls__inner {
+                background: transparent !important;
+                background-color: transparent !important;
+                border: 0 !important;
                 backdrop-filter: none !important;
                 -webkit-backdrop-filter: none !important;
                 transform: none !important;
                 filter: none !important;
                 overflow: visible !important;
+            }
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playControls__elements {
+                background: transparent !important;
+                background-color: transparent !important;
+                border: 0 !important;
             }
             .queue,
             .queue__panel {
@@ -499,6 +739,7 @@ namespace SoundCloudDesktop
             html.sc-theme-snoop .audibleTile,
             html.sc-theme-snoop .sound__body,
             html.sc-theme-snoop .playControls,
+            html.sc-theme-snoop .playControls::before,
             html.sc-theme-snoop .header {
                 border-color: rgba(245, 197, 66, 0.34) !important;
             }
@@ -520,77 +761,77 @@ namespace SoundCloudDesktop
                 box-shadow: 0 0 18px rgba(255, 204, 0, 0.36) !important;
             }
 
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .g-tabs {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .g-tabs {
                 background-color: transparent !important;
                 border-color: var(--sc-border) !important;
                 color: var(--sc-text) !important;
             }
 
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) input,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) textarea,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .headerSearch__input {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) input,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) textarea,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .headerSearch__input {
                 background-color: var(--sc-surface-2) !important;
                 color: var(--sc-text) !important;
                 border-color: var(--sc-border) !important;
             }
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) input::placeholder,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) textarea::placeholder {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) input::placeholder,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) textarea::placeholder {
                 color: var(--sc-muted) !important;
             }
 
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .trackItem:hover,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .compactTrackListItem:hover,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .dropdownContent a:hover,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .dropdownContent button:hover {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .trackItem:hover,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .compactTrackListItem:hover,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .dropdownContent a:hover,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .dropdownContent button:hover {
                 background-color: var(--sc-surface-2) !important;
             }
 
             /* Borders */
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-border-light,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-border-light-top,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-border-light-bottom,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-border-light-left,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-border-light-right {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-border-light,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-border-light-top,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-border-light-bottom,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-border-light-left,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-border-light-right {
                 border-color: var(--sc-border) !important;
             }
 
             /* Primary and muted text + links */
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) h1,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) h2,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) h3,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) h4,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-text,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-link-primary,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-link-dark,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .soundTitle__title,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .trackItem__trackTitle,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .compactTrackListItem__trackTitle,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playbackSoundBadge__titleLink {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) h1,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) h2,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) h3,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) h4,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-text,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-link-primary,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-link-dark,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .soundTitle__title,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .trackItem__trackTitle,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .compactTrackListItem__trackTitle,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playbackSoundBadge__titleLink {
                 color: var(--sc-text) !important;
             }
 
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-text-light,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-text-secondary,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-link-light,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-link-secondary,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .soundTitle__username,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .soundTitle__uploadTime,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .trackItem__username,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .compactTrackListItem__userName,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playbackSoundBadge__lightLink,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playbackTimeline__duration,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-ministats {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-text-light,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-text-secondary,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-link-light,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-link-secondary,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .soundTitle__username,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .soundTitle__uploadTime,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .trackItem__username,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .compactTrackListItem__userName,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playbackSoundBadge__lightLink,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playbackTimeline__duration,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-ministats {
                 color: var(--sc-muted) !important;
             }
 
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) a {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) a {
                 color: var(--sc-text);
             }
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) a:hover,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-link-primary:hover,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-link-dark:hover,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .soundTitle__title:hover,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playbackSoundBadge__titleLink:hover {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) a:hover,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-link-primary:hover,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-link-dark:hover,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .soundTitle__title:hover,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playbackSoundBadge__titleLink:hover {
                 color: var(--sc-accent) !important;
             }
 
@@ -732,146 +973,146 @@ namespace SoundCloudDesktop
             }
 
             /* Buttons, playback controls, progress bars, and active navigation tabs */
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-button,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .skipControl,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .shuffleControl,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .repeatControl,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .volume__button,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playbackSoundBadge__showQueue {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-button,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .skipControl,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .shuffleControl,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .repeatControl,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .volume__button,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playbackSoundBadge__showQueue {
                 background-color: var(--sc-surface-2) !important;
                 color: var(--sc-text) !important;
                 border-color: var(--sc-border) !important;
             }
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .skipControl svg,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .shuffleControl svg,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .repeatControl svg,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .volume__button svg,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playbackSoundBadge__showQueue svg {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .skipControl svg,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .shuffleControl svg,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .repeatControl svg,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .volume__button svg,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playbackSoundBadge__showQueue svg {
                 color: var(--sc-text) !important;
             }
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-button:hover,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .skipControl:hover,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .shuffleControl:hover,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .repeatControl:hover,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .volume__button:hover,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playbackSoundBadge__showQueue:hover {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-button:hover,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .skipControl:hover,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .shuffleControl:hover,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .repeatControl:hover,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .volume__button:hover,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playbackSoundBadge__showQueue:hover {
                 border-color: var(--sc-accent) !important;
                 color: var(--sc-accent) !important;
             }
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .shuffleControl.m-shuffling,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .repeatControl.m-one,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .repeatControl.m-all,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-button-like.sc-button-selected,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-button-repost.sc-button-selected,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-button-follow.sc-button-selected,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-button-active,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playbackSoundBadge__showQueue.m-active,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playbackSoundBadge__showQueue[aria-expanded='true'] {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .shuffleControl.m-shuffling,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .repeatControl.m-one,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .repeatControl.m-all,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-button-like.sc-button-selected,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-button-repost.sc-button-selected,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-button-follow.sc-button-selected,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-button-active,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playbackSoundBadge__showQueue.m-active,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playbackSoundBadge__showQueue[aria-expanded='true'] {
                 background-color: var(--sc-surface-2) !important;
                 border-color: var(--sc-accent) !important;
                 color: var(--sc-accent) !important;
             }
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .repeatControl.m-one .playControls__repeatIcon,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .repeatControl.m-all .playControls__repeatIcon,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .repeatControl.m-one svg,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .repeatControl.m-all svg,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .shuffleControl.m-shuffling svg,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-button-like.sc-button-selected svg,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-button-repost.sc-button-selected svg,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playbackSoundBadge__showQueue.m-active svg,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playbackSoundBadge__showQueue[aria-expanded='true'] svg,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .repeatControl.m-one svg *,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .repeatControl.m-all svg *,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .shuffleControl.m-shuffling svg * {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .repeatControl.m-one .playControls__repeatIcon,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .repeatControl.m-all .playControls__repeatIcon,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .repeatControl.m-one svg,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .repeatControl.m-all svg,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .shuffleControl.m-shuffling svg,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-button-like.sc-button-selected svg,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-button-repost.sc-button-selected svg,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playbackSoundBadge__showQueue.m-active svg,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playbackSoundBadge__showQueue[aria-expanded='true'] svg,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .repeatControl.m-one svg *,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .repeatControl.m-all svg *,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .shuffleControl.m-shuffling svg * {
                 color: var(--sc-accent) !important;
             }
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .repeatControl.m-one svg [fill]:not([fill='none']),
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .repeatControl.m-all svg [fill]:not([fill='none']),
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .shuffleControl.m-shuffling svg [fill]:not([fill='none']),
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-button-like.sc-button-selected svg [fill]:not([fill='none']),
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-button-repost.sc-button-selected svg [fill]:not([fill='none']),
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playbackSoundBadge__showQueue.m-active svg [fill]:not([fill='none']),
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playbackSoundBadge__showQueue[aria-expanded='true'] svg [fill]:not([fill='none']) {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .repeatControl.m-one svg [fill]:not([fill='none']),
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .repeatControl.m-all svg [fill]:not([fill='none']),
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .shuffleControl.m-shuffling svg [fill]:not([fill='none']),
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-button-like.sc-button-selected svg [fill]:not([fill='none']),
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-button-repost.sc-button-selected svg [fill]:not([fill='none']),
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playbackSoundBadge__showQueue.m-active svg [fill]:not([fill='none']),
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playbackSoundBadge__showQueue[aria-expanded='true'] svg [fill]:not([fill='none']) {
                 fill: var(--sc-accent) !important;
             }
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .repeatControl.m-one svg [stroke]:not([stroke='none']),
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .repeatControl.m-all svg [stroke]:not([stroke='none']),
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .shuffleControl.m-shuffling svg [stroke]:not([stroke='none']) {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .repeatControl.m-one svg [stroke]:not([stroke='none']),
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .repeatControl.m-all svg [stroke]:not([stroke='none']),
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .shuffleControl.m-shuffling svg [stroke]:not([stroke='none']) {
                 stroke: var(--sc-accent) !important;
             }
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-button-selected:not(.sc-button-like):not(.sc-button-repost):not(.sc-button-follow),
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-button-cta,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-button-primary,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-button-orange,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-button-play,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playControl,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playControl.playing {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-button-selected:not(.sc-button-like):not(.sc-button-repost):not(.sc-button-follow),
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-button-cta,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-button-primary,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-button-orange,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-button-play,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playControl,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playControl.playing {
                 background-color: var(--sc-accent) !important;
                 border-color: var(--sc-accent) !important;
                 color: var(--sc-accent-text) !important;
             }
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-button-selected:not(.sc-button-like):not(.sc-button-repost):not(.sc-button-follow) svg,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-button-cta svg,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-button-primary svg,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-button-play svg,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playControl svg {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-button-selected:not(.sc-button-like):not(.sc-button-repost):not(.sc-button-follow) svg,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-button-cta svg,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-button-primary svg,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-button-play svg,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playControl svg {
                 color: var(--sc-accent-text) !important;
             }
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playControl svg [fill]:not([fill='none']),
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-button-play svg [fill]:not([fill='none']),
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-button-cta svg [fill]:not([fill='none']),
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-button-selected:not(.sc-button-like):not(.sc-button-repost):not(.sc-button-follow) svg [fill]:not([fill='none']) {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playControl svg [fill]:not([fill='none']),
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-button-play svg [fill]:not([fill='none']),
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-button-cta svg [fill]:not([fill='none']),
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-button-selected:not(.sc-button-like):not(.sc-button-repost):not(.sc-button-follow) svg [fill]:not([fill='none']) {
                 fill: var(--sc-accent-text) !important;
             }
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playControl:hover,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-button-play:hover,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .sc-button-cta:hover {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playControl:hover,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-button-play:hover,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .sc-button-cta:hover {
                 filter: brightness(1.1) !important;
             }
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) svg [fill='#ff5500' i],
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) svg [fill='#f50' i] {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) svg [fill='#ff5500' i],
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) svg [fill='#f50' i] {
                 fill: var(--sc-accent) !important;
             }
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) svg [stroke='#ff5500' i],
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) svg [stroke='#f50' i] {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) svg [stroke='#ff5500' i],
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) svg [stroke='#f50' i] {
                 stroke: var(--sc-accent) !important;
             }
 
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playbackTimeline__progressBar,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .volume__sliderProgress,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playbackTimeline__progressHandle,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .volume__sliderHandle {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playbackTimeline__progressBar,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .volume__sliderProgress,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playbackTimeline__progressHandle,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .volume__sliderHandle {
                 background-color: var(--sc-accent) !important;
                 border-color: var(--sc-accent) !important;
             }
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playbackTimeline__progressBackground,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .volume__sliderBackground {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playbackTimeline__progressBackground,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .volume__sliderBackground {
                 background-color: var(--sc-border) !important;
             }
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .playbackTimeline__timePassed {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .playbackTimeline__timePassed {
                 color: var(--sc-accent) !important;
             }
 
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .g-tabs-link {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .g-tabs-link {
                 color: var(--sc-muted) !important;
             }
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .g-tabs-link:hover {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .g-tabs-link:hover {
                 color: var(--sc-text) !important;
             }
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .g-tabs-link.active,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .g-tabs-link[aria-selected='true'],
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .header__navMenu > li > a.selected,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .header__navMenu > li > a[aria-current='page'],
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .header__navMenu > li > a.active,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .g-nav-item.active > .g-nav-link,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .g-nav-link.active,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .g-nav-item.active > a {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .g-tabs-link.active,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .g-tabs-link[aria-selected='true'],
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .header__navMenu > li > a.selected,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .header__navMenu > li > a[aria-current='page'],
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .header__navMenu > li > a.active,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .g-nav-item.active > .g-nav-link,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .g-nav-link.active,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .g-nav-item.active > a {
                 color: var(--sc-accent) !important;
                 border-color: var(--sc-accent) !important;
             }
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .g-nav-item.active > .g-nav-link,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .g-nav-link.active,
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean) .g-nav-item.active > a {
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .g-nav-item.active > .g-nav-link,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .g-nav-link.active,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .g-nav-item.active > a {
                 background-color: rgba(var(--sc-accent-rgb, 168, 85, 247), 0.16) !important;
                 font-weight: 700 !important;
             }
@@ -1195,6 +1436,20 @@ namespace SoundCloudDesktop
                 display: none !important;
             }
 
+            /* Hide SoundCloud sidebar GO MOBILE card and Legal/Language footer */
+            .mobileApps,
+            .mobileAppsButtons,
+            .sidebarModule:has(.mobileAppsButtons),
+            .sidebarModule:has(.mobileApps),
+            .l-footer,
+            footer.l-footer,
+            .localeSelector,
+            .sidebarModule:has(.l-footer),
+            .l-sidebar-right .l-footer,
+            .l-sidebar-right .localeSelector {
+                display: none !important;
+            }
+
             /* Mini-Player mode */
             html.sc-desktop-mini body {
                 overflow: hidden !important;
@@ -1223,6 +1478,9 @@ namespace SoundCloudDesktop
                 padding: 0 12px !important;
                 box-sizing: border-box !important;
             }
+            html.sc-desktop-mini .playControls::before {
+                display: none !important;
+            }
             html.sc-desktop-mini .playControls__inner {
                 width: 100% !important;
                 max-width: 100% !important;
@@ -1248,6 +1506,116 @@ namespace SoundCloudDesktop
                 flex: 1 1 200px !important;
                 min-width: 120px !important;
                 margin: 0 8px !important;
+            }
+            /* SDUI embedded iframes (home-sdui, credit-tracker, ...) use MUI dark palette: scDeskEmbedRemap() marks dark surfaces/light text */
+            html[data-sc-embed]:not([data-sc-embed=original]) .sdui-carousel-nav-overlay--left { background-image: linear-gradient(to right, rgba(var(--sc-bg-rgb), 0.9), rgba(var(--sc-bg-rgb), 0)) !important; }
+            html[data-sc-embed]:not([data-sc-embed=original]) .sdui-carousel-nav-overlay--right { background-image: linear-gradient(to left, rgba(var(--sc-bg-rgb), 0.9), rgba(var(--sc-bg-rgb), 0)) !important; }
+            /* Clean edge-to-edge SDUI embeds (home-sdui seamless, credit-tracker matching sidebar cards) */
+            html[class*=""sc-theme-""] .homeSduiEmbed,
+            html[class*=""sc-theme-""] .homeSduiEmbed .webiEmbeddedModule,
+            html[class*=""sc-theme-""] .l-main .webiEmbeddedModule:has(iframe[src*=""home-sdui""]) {
+                background: transparent !important;
+                background-color: transparent !important;
+                border: 0 !important;
+                box-shadow: none !important;
+            }
+            .l-sidebar-right .homeCreditTracker,
+            .l-sidebar-right .sidebarModule:has(iframe[src*=""credit-tracker""]),
+            .l-sidebar-right .sidebarModule:has(iframe.webiEmbeddedModuleIframe),
+            .l-sidebar-right .webiEmbeddedModule:not(.sidebarModule .webiEmbeddedModule):not(.homeCreditTracker .webiEmbeddedModule) {
+                padding: 0 !important;
+                overflow: hidden !important;
+                background: var(--sc-surface) !important;
+                background-color: var(--sc-surface) !important;
+                border: 1px solid var(--sc-border) !important;
+                border-radius: 10px !important;
+                box-sizing: border-box !important;
+            }
+            .l-sidebar-right .sidebarModule .webiEmbeddedModule,
+            .l-sidebar-right .homeCreditTracker .webiEmbeddedModule {
+                padding: 0 !important;
+                overflow: hidden !important;
+                background: transparent !important;
+                background-color: transparent !important;
+                border: 0 !important;
+                box-sizing: border-box !important;
+            }
+            .l-sidebar-right .homeCreditTracker > *,
+            .l-sidebar-right .sidebarModule:has(iframe[src*=""credit-tracker""]) > *,
+            .l-sidebar-right .sidebarModule:has(iframe.webiEmbeddedModuleIframe) > *,
+            .l-sidebar-right .webiEmbeddedModule > * {
+                margin: 0 !important;
+            }
+            .l-sidebar-right iframe.webiEmbeddedModuleIframe,
+            iframe.webiEmbeddedModuleIframe,
+            iframe[src*=""home-sdui""] {
+                width: 100% !important;
+                display: block !important;
+                margin: 0 !important;
+                border: 0 !important;
+                background: transparent !important;
+                background-color: transparent !important;
+            }
+            html[data-sc-embed-kind=""home-sdui""]:not([data-sc-embed=""original""]),
+            html[data-sc-embed-kind=""home-sdui""]:not([data-sc-embed=""original""]) body,
+            html[data-sc-embed-kind=""home-sdui""]:not([data-sc-embed=""original""]) #root,
+            html[data-sc-embed-kind=""home-sdui""]:not([data-sc-embed=""original""]) #__next,
+            html[data-sc-embed-kind=""home-sdui""]:not([data-sc-embed=""original""]) #app,
+            html[data-sc-embed-kind=""home-sdui""]:not([data-sc-embed=""original""]) #content,
+            html[data-sc-embed-kind=""home-sdui""]:not([data-sc-embed=""original""]) main,
+            html[data-sc-embed-kind=""home-sdui""]:not([data-sc-embed=""original""]) body > div:first-of-type,
+            html[data-sc-embed-kind=""home-sdui""]:not([data-sc-embed=""original""]) body > *:first-child:not(.MuiCard-root):not(.MuiPaper-root),
+            html[data-sc-embed-kind=""home-sdui""]:not([data-sc-embed=""original""]) #root > *:first-child:not(.MuiCard-root):not(.MuiPaper-root) {
+                background: transparent !important;
+                background-color: transparent !important;
+            }
+            html[data-sc-embed-kind=""credit-tracker""]:not([data-sc-embed=""original""]),
+            html[data-sc-embed-kind=""credit-tracker""]:not([data-sc-embed=""original""]) body {
+                margin: 0 !important;
+                padding: 0 !important;
+                width: 100% !important;
+                overflow: hidden !important;
+                background: transparent !important;
+                background-color: transparent !important;
+                box-sizing: border-box !important;
+            }
+            html[data-sc-embed-kind=""credit-tracker""]:not([data-sc-embed=""original""]) #root,
+            html[data-sc-embed-kind=""credit-tracker""]:not([data-sc-embed=""original""]) #__next,
+            html[data-sc-embed-kind=""credit-tracker""]:not([data-sc-embed=""original""]) #app,
+            html[data-sc-embed-kind=""credit-tracker""]:not([data-sc-embed=""original""]) main {
+                background: transparent !important;
+                background-color: transparent !important;
+            }
+            html[data-sc-embed-kind=""credit-tracker""]:not([data-sc-embed=""original""]) body > *:first-child {
+                width: 100% !important;
+                margin: 0 !important;
+                padding: 12px !important;
+                box-sizing: border-box !important;
+                background: transparent !important;
+                background-color: transparent !important;
+                border: 0 !important;
+                box-shadow: none !important;
+            }
+            html[data-sc-embed-kind=""credit-tracker""]:not([data-sc-embed=""original""]) .MuiCard-root:not(.MuiCard-root .MuiCard-root):not(.MuiPaper-root .MuiCard-root),
+            html[data-sc-embed-kind=""credit-tracker""]:not([data-sc-embed=""original""]) .MuiPaper-root:not(.MuiPaper-root .MuiPaper-root):not(.MuiCard-root .MuiPaper-root) {
+                width: 100% !important;
+                margin: 0 !important;
+                box-sizing: border-box !important;
+                background: transparent !important;
+                background-color: transparent !important;
+                box-shadow: none !important;
+                border: 0 !important;
+            }
+            html[data-sc-embed-kind=""credit-tracker""]:not([data-sc-embed=""original""]) .MuiCardContent-root {
+                padding: 0 !important;
+                box-sizing: border-box !important;
+            }
+            html[data-sc-embed-kind=""credit-tracker""]:not([data-sc-embed=""original""]) [data-sc-light-btn=""1""],
+            html[data-sc-embed-kind=""credit-tracker""]:not([data-sc-embed=""original""]) [data-sc-light-btn=""1""] *,
+            html[data-sc-embed]:not([data-sc-embed=""original""]) [data-sc-light-btn=""1""],
+            html[data-sc-embed]:not([data-sc-embed=""original""]) [data-sc-light-btn=""1""] * {
+                color: #18181b !important;
+                fill: currentColor !important;
             }
         `;
         (document.head || document.documentElement).appendChild(style);
@@ -3723,6 +4091,24 @@ namespace SoundCloudDesktop
         setTheme: function (themeId) {
             applyThemeClass(themeId);
             ensureStyle();
+            applyCustomBgLayer();
+            if (window.__scDesktopDynamicAccent) sampleCoverAccent();
+        },
+        setCustomBg: function (dataUri, dim, blur) {
+            window.__scDesktopCustomBg = {
+                dataUri: typeof dataUri === 'string' ? dataUri : '',
+                dim: (typeof dim === 'number' && !isNaN(dim)) ? Math.max(0, Math.min(90, dim)) : 55,
+                blur: (typeof blur === 'number' && !isNaN(blur)) ? Math.max(0, Math.min(24, blur)) : 8
+            };
+            applyCustomBgLayer();
+        },
+        setDynamicCoverAccent: function (enabled) {
+            window.__scDesktopDynamicAccent = !!enabled;
+            if (enabled) {
+                sampleCoverAccent();
+            } else {
+                clearDynamicAccent();
+            }
         },
         setAudioQuality: function (mode) {
             window.__scDesktopAudioQuality = (mode === 'auto' || mode === 'mp3' || mode === 'high') ? mode : 'high';
@@ -3774,7 +4160,254 @@ namespace SoundCloudDesktop
         pushStateIfChanged(true);
     }
 
-    setInterval(function () { syncThemeClass(); pushStateIfChanged(false); }, 900);
+    function applyCustomBgLayer() {
+        try {
+            const cfg = window.__scDesktopCustomBg || { dataUri: '', dim: 55, blur: 8 };
+            if (!document.body) return;
+            let bg = document.getElementById('sc-desktop-custom-bg');
+            let dim = document.getElementById('sc-desktop-custom-bg-dim');
+            if (window.__scDesktopThemeId !== 'custom' || !cfg.dataUri) {
+                if (bg) bg.style.display = 'none';
+                if (dim) dim.style.display = 'none';
+                return;
+            }
+            if (!bg) {
+                bg = document.createElement('div');
+                bg.id = 'sc-desktop-custom-bg';
+                document.body.insertBefore(bg, document.body.firstChild);
+            }
+            if (!dim) {
+                dim = document.createElement('div');
+                dim.id = 'sc-desktop-custom-bg-dim';
+                document.body.insertBefore(dim, bg.nextSibling);
+            }
+            bg.style.backgroundImage = 'url(\x22' + cfg.dataUri.replace(/\x22/g, '') + '\x22)';
+            bg.style.filter = 'blur(' + cfg.blur + 'px)';
+            bg.style.display = 'block';
+            dim.style.backgroundColor = 'rgba(10, 10, 14, ' + (cfg.dim / 100).toFixed(2) + ')';
+            dim.style.display = 'block';
+        } catch (_) {}
+    }
+
+    let __lastAccentSrc = '';
+    function clearDynamicAccent() {
+        __lastAccentSrc = '';
+        try {
+            const root = document.documentElement;
+            if (root && root.style) {
+                root.style.removeProperty('--sc-accent');
+                root.style.removeProperty('--sc-accent-rgb');
+            }
+        } catch (_) {}
+    }
+
+    function sampleCoverAccent() {
+        if (!window.__scDesktopDynamicAccent) return;
+        try {
+            const img = document.querySelector('.playbackSoundBadge__avatar img, .playbackSoundBadge .sc-artwork img, .fullHero__artwork img');
+            if (!img || !img.complete || !img.naturalWidth) return;
+            const src = img.currentSrc || img.src || '';
+            if (!src || src === __lastAccentSrc) return;
+            __lastAccentSrc = src;
+
+            const probe = new Image();
+            probe.crossOrigin = 'anonymous';
+            probe.onload = function () {
+                try {
+                    const c = document.createElement('canvas');
+                    c.width = 16;
+                    c.height = 16;
+                    const ctx = c.getContext('2d');
+                    ctx.drawImage(probe, 0, 0, 16, 16);
+                    const data = ctx.getImageData(0, 0, 16, 16).data;
+                    let r = 0, g = 0, b = 0, n = 0;
+                    for (let i = 0; i < data.length; i += 4) {
+                        if (data[i + 3] < 128) continue;
+                        const mx = Math.max(data[i], data[i + 1], data[i + 2]);
+                        const mn = Math.min(data[i], data[i + 1], data[i + 2]);
+                        if (mx < 35 || mn > 225) continue;
+                        r += data[i];
+                        g += data[i + 1];
+                        b += data[i + 2];
+                        n++;
+                    }
+                    if (n > 0 && window.__scDesktopDynamicAccent) {
+                        r = Math.round(r / n);
+                        g = Math.round(g / n);
+                        b = Math.round(b / n);
+                        const root = document.documentElement;
+                        root.style.setProperty('--sc-accent', 'rgb(' + r + ', ' + g + ', ' + b + ')');
+                        root.style.setProperty('--sc-accent-rgb', r + ', ' + g + ', ' + b);
+                    }
+                } catch (_) {}
+            };
+            probe.src = src;
+        } catch (_) {}
+    }
+
+    // SoundCloud SDUI embeds (/n/embeds/*) are same-origin MUI iframes with hardcoded dark colors.
+    // Real selectors: iframe.webiEmbeddedModuleIframe > html.mui-theme-dark (home-sdui, credit-tracker). Classes are hashed (emotion), so remap by computed color.
+    const scEmbedSeen = new WeakMap();
+    let scEmbedKey = '';
+    function scDeskEmbedRemap() {
+        try {
+            if (window.top === window) return;
+            const root = document.documentElement;
+            if (!root || !document.body) return;
+            const id = normalizeThemeId(window.__scDesktopThemeId);
+            const light = id === 'light' || id === 'paper';
+            let studioState = null;
+            let studioRev = 0;
+            try {
+                if (id === 'custom' && window.top) {
+                    studioState = window.top.__scCustomStudioState || null;
+                    studioRev = window.top.__scCustomStudioRev || 0;
+                }
+            } catch (_) {}
+            const embedPath = location.pathname || '';
+            const isCreditTracker = embedPath.indexOf('credit-tracker') !== -1;
+            const isHomeSdui = embedPath.indexOf('home-sdui') !== -1;
+            const key = id + ':' + studioRev + (isCreditTracker ? ':ct' : (isHomeSdui ? ':hs' : ''));
+            root.setAttribute('data-sc-embed', id);
+            if (isCreditTracker) {
+                root.setAttribute('data-sc-embed-kind', 'credit-tracker');
+                if (id === 'custom' && studioState && studioState.sidebar && studioState.sidebar.enabled) {
+                    const sbAlpha = studioState.sidebar.alpha;
+                    const sb2Alpha = Math.min(0.95, sbAlpha + 0.12);
+                    root.style.setProperty('--sc-surface', 'rgba(' + studioState.sidebar.rgb + ', ' + sbAlpha.toFixed(2) + ')');
+                    root.style.setProperty('--sc-surface-2', 'rgba(' + studioState.sidebar.rgb + ', ' + sb2Alpha.toFixed(2) + ')');
+                } else {
+                    root.style.removeProperty('--sc-surface');
+                    root.style.removeProperty('--sc-surface-2');
+                }
+            } else if (isHomeSdui) {
+                root.setAttribute('data-sc-embed-kind', 'home-sdui');
+            }
+            const vw = root.clientWidth || window.innerWidth || 0;
+            const vh = root.clientHeight || window.innerHeight || 0;
+            const all = document.querySelectorAll('body *');
+            const redo = key !== scEmbedKey;
+            scEmbedKey = key;
+            const scrim = new Map();
+            function hasScrim(el) {
+                let n = 0;
+                for (let p = el; p && p !== root && n < 14; p = p.parentElement, n++) {
+                    let v = scrim.get(p);
+                    if (v === undefined) {
+                        const bi = getComputedStyle(p).backgroundImage;
+                        v = bi !== 'none' && (bi.indexOf('url(') !== -1 || bi.indexOf('rgba(0, 0, 0') !== -1 || bi.indexOf('rgb(0, 0, 0') !== -1);
+                        scrim.set(p, v);
+                    }
+                    if (v) return true;
+                }
+                return false;
+            }
+            for (let i = 0; i < all.length; i++) {
+                const e = all[i];
+                if (!redo && scEmbedSeen.has(e)) continue;
+                scEmbedSeen.set(e, 1);
+                if (e.tagName === 'IMG' || e.tagName === 'VIDEO' || e.tagName === 'SCRIPT' || e.tagName === 'STYLE') continue;
+                const cs = getComputedStyle(e);
+                if (id === 'original') {
+                    if (e.__scEmb) { e.style.removeProperty('background-color'); e.style.removeProperty('color'); e.removeAttribute('data-sc-light-btn'); e.__scEmb = 0; }
+                    continue;
+                }
+                const isBtn = e.tagName === 'BUTTON' || (e.getAttribute && e.getAttribute('role') === 'button') || (e.classList && e.classList.contains('MuiButton-root'));
+                const m = cs.backgroundColor.match(/[\d.]+/g);
+                if (m && m.length >= 3) {
+                    const a = m.length > 3 ? parseFloat(m[3]) : 1;
+                    const mnBg = Math.min(+m[0], +m[1], +m[2]);
+                    const mx = Math.max(+m[0], +m[1], +m[2]);
+                    if (isBtn && a > 0.5 && mnBg > 180) {
+                        e.setAttribute('data-sc-light-btn', '1');
+                        e.style.setProperty('color', '#18181b', 'important');
+                        e.__scEmb = 1;
+                    } else if (e.hasAttribute && e.hasAttribute('data-sc-light-btn')) {
+                        e.removeAttribute('data-sc-light-btn');
+                    }
+                    const isCard = !!(e.classList && e.classList.contains('MuiCard-root'));
+                    const isPaper = !!(e.classList && e.classList.contains('MuiPaper-root'));
+                    const isRootId = e.id === 'root' || e.id === '__next' || e.id === 'app' || e.id === 'content' || e.tagName === 'MAIN';
+                    if (a > 0.3 && mx < 90) {
+                        const rect = e.getBoundingClientRect ? e.getBoundingClientRect() : null;
+                        if (rect && (rect.width === 0 || rect.height === 0)) {
+                            scEmbedSeen.delete(e);
+                            continue;
+                        }
+                        const surf = mx >= 28;
+                        const isNeutral = (mx - mnBg) < 25;
+                        const isOuterByGeom = !!(rect && vw > 0 && vh > 0 && rect.width >= vw * 0.85 && rect.height >= vh * 0.72);
+                        const isOuterHome = isHomeSdui && (isRootId || e.parentElement === document.body || (!isCard && rect && vw > 0 && vh > 0 && rect.width >= Math.max(400, vw * 0.9) && rect.height >= Math.max(300, vh * 0.85)));
+                        const isOuterCredit = isCreditTracker && (isRootId || e.parentElement === document.body || isOuterByGeom);
+                        if (isCreditTracker && isBtn && (!isNeutral || !surf)) continue;
+                        let v;
+                        if (isCreditTracker) {
+                            if (isOuterCredit) {
+                                v = 'transparent';
+                            } else {
+                                const radius = parseFloat(cs.borderTopLeftRadius) || 0;
+                                const hasBorder = (parseFloat(cs.borderTopWidth) || 0) >= 0.5 && cs.borderTopColor !== 'rgba(0, 0, 0, 0)';
+                                const isSubCard = (isBtn && isNeutral && surf) || isCard || isPaper || surf || radius >= 4 || hasBorder;
+                                v = isSubCard ? 'var(--sc-surface-2)' : 'transparent';
+                            }
+                        } else if (isHomeSdui) {
+                            if (isOuterHome) {
+                                v = 'transparent';
+                            } else if (id === 'custom') {
+                                let rgb = 'var(--sc-bg-rgb)';
+                                let alpha = 0.55;
+                                if (studioState) {
+                                    const reg = studioState.main;
+                                    if (reg && reg.enabled) {
+                                        rgb = reg.rgb;
+                                        alpha = reg.alpha;
+                                    } else {
+                                        rgb = studioState.surfaceRgb || rgb;
+                                        alpha = typeof studioState.surfaceAlpha === 'number' ? studioState.surfaceAlpha : alpha;
+                                    }
+                                }
+                                v = (surf || isCard) ? ('rgba(' + rgb + ', ' + alpha.toFixed(2) + ')') : 'transparent';
+                            } else {
+                                v = (surf || isCard) ? 'var(--sc-surface)' : 'transparent';
+                            }
+                        } else if (id === 'custom') {
+                            let rgb = 'var(--sc-bg-rgb)';
+                            let alpha = 0.55;
+                            if (studioState) {
+                                const reg = studioState.main;
+                                if (reg && reg.enabled) {
+                                    rgb = reg.rgb;
+                                    alpha = reg.alpha;
+                                } else {
+                                    rgb = studioState.surfaceRgb || rgb;
+                                    alpha = typeof studioState.surfaceAlpha === 'number' ? studioState.surfaceAlpha : alpha;
+                                }
+                            }
+                            v = surf ? ('rgba(' + rgb + ', ' + alpha.toFixed(2) + ')') : 'transparent';
+                        } else {
+                            v = surf ? 'var(--sc-surface)' : 'var(--sc-bg)';
+                        }
+                        if (!isCreditTracker && id !== 'custom' && v !== 'transparent' && a < 0.97) v = 'rgba(var(--sc-bg-rgb), ' + a + ')';
+                        e.style.setProperty('background-color', v, 'important');
+                        e.__scEmb = 1;
+                    }
+                }
+                if (light && !(e.closest && e.closest('[data-sc-light-btn=""1""]'))) {
+                    const c = cs.color.match(/[\d.]+/g);
+                    if (c && c.length >= 3) {
+                        const ca = c.length > 3 ? parseFloat(c[3]) : 1;
+                        const mn = Math.min(+c[0], +c[1], +c[2]);
+                        if (ca > 0.3 && mn > 120 && !hasScrim(e)) {
+                            e.style.setProperty('color', (ca < 0.85 || mn < 200) ? 'var(--sc-muted)' : 'var(--sc-text)', 'important');
+                            e.__scEmb = 1;
+                        }
+                    }
+                }
+            }
+        } catch (_) {}
+    }
+
+    setInterval(function () { syncThemeClass(); scDeskEmbedRemap(); pushStateIfChanged(false); if (window.__scDesktopDynamicAccent) sampleCoverAccent(); }, 900);
 })();
 ";
     }

@@ -31,6 +31,8 @@ namespace SoundCloudDesktop
         private CoreWebView2Controller _controller;
 
         private Panel _toolbar;
+        private FlowLayoutPanel _leftGroup;
+        private FlowLayoutPanel _rightGroup;
         private WaveBrandControl _brandMark;
         private Panel _sepLeft;
         private Panel _sepRight;
@@ -50,15 +52,55 @@ namespace SoundCloudDesktop
         private PillToolbarButton _btnFx;
         private PillToolbarButton _btnLyrics;
         private PillToolbarButton _btnTheme;
-        private PillToolbarButton _btnMini;
         private PillToolbarButton _btnTopMost;
         private PillToolbarButton _btnSettings;
+        private PillToolbarButton _btnDesign;
+        private PillToolbarButton _btnEdit;
         private PillToolbarButton _btnWinMin;
         private PillToolbarButton _btnWinMax;
         private PillToolbarButton _btnWinClose;
         private PillToolbarButton[] _toolbarButtons;
+        private List<ToolbarItemDef> _customizableToolbarItems;
+        private string[] _defaultToolbarOrder;
+        private Form _toolbarEditDialog;
+        private bool _toolbarEditMode;
+        private Dictionary<PillToolbarButton, string> _savedToolbarTooltips = new Dictionary<PillToolbarButton, string>();
+        private readonly Dictionary<PillToolbarButton, int> _baseButtonWidths = new Dictionary<PillToolbarButton, int>();
+
+        private sealed class ToolbarItemDef
+        {
+            public readonly string Key;
+            public readonly string Label;
+            public readonly PillToolbarButton Button;
+            public readonly bool IsLeft;
+
+            public ToolbarItemDef(string key, string label, PillToolbarButton button, bool isLeft)
+            {
+                Key = key;
+                Label = label;
+                Button = button;
+                IsLeft = isLeft;
+            }
+
+            public override string ToString()
+            {
+                return Label;
+            }
+        }
 
         private ContextMenuStrip _themeMenu;
+        private ToolStripMenuItem _miThemeClearBg;
+        private ToolStripMenuItem _miThemeDim;
+        private ToolStripMenuItem _miDimLight;
+        private ToolStripMenuItem _miDimMedium;
+        private ToolStripMenuItem _miDimHeavy;
+        private ToolStripMenuItem _miThemeBlur;
+        private ToolStripMenuItem _miBlurNone;
+        private ToolStripMenuItem _miBlurSoft;
+        private ToolStripMenuItem _miBlurStrong;
+        private ToolStripMenuItem _miThemeDynamicAccent;
+        private string _cachedCustomBgPath = "";
+        private string _cachedCustomBgDataUri = "";
         private ContextMenuStrip _settingsMenu;
         private ToolStripMenuItem _miSettingsToolbar;
         private ToolStripMenuItem _miSettingsMini;
@@ -321,6 +363,7 @@ namespace SoundCloudDesktop
             _toolbar.Paint += OnToolbarPaint;
 
             FlowLayoutPanel leftGroup = new FlowLayoutPanel();
+            _leftGroup = leftGroup;
             leftGroup.Dock = DockStyle.Left;
             leftGroup.AutoSize = true;
             leftGroup.AutoSizeMode = AutoSizeMode.GrowAndShrink;
@@ -382,6 +425,7 @@ namespace SoundCloudDesktop
             leftGroup.Controls.Add(_btnWave);
 
             FlowLayoutPanel rightGroup = new FlowLayoutPanel();
+            _rightGroup = rightGroup;
             rightGroup.Dock = DockStyle.Right;
             rightGroup.AutoSize = true;
             rightGroup.AutoSizeMode = AutoSizeMode.GrowAndShrink;
@@ -421,14 +465,17 @@ namespace SoundCloudDesktop
             _btnTheme = CreateToolbarButton("\u0421\u0442\u0438\u043B\u044C", 58, "\u0412\u044B\u0431\u043E\u0440 \u0441\u0442\u0438\u043B\u044F: Retro, Snoop Dogg, Yandex Wave...", true, true);
             _btnTheme.Click += OnThemeButtonClick;
 
-            _btnMini = CreateToolbarButton("Mini", 46, "Mini-Player (Ctrl+M)", true, false);
-            _btnMini.Click += delegate { ToggleMiniMode(); };
-
             _btnTopMost = CreateToolbarButton("Pin", 40, "Always on Top", true, false);
             _btnTopMost.Click += delegate { ToggleAlwaysOnTop(); };
 
             _btnSettings = CreateToolbarButton("\u2699", 30, "Settings", false, false);
             _btnSettings.Click += OnSettingsButtonClick;
+
+            _btnDesign = CreateToolbarButton("Design", 50, "Toggle Visual Design Mode (hover & click panels to customize)", true, false);
+            _btnDesign.Click += delegate { ToggleCustomThemeStudio(); };
+
+            _btnEdit = CreateToolbarButton("Edit", 38, "Customize Toolbar (highlights buttons while open)", false, false);
+            _btnEdit.Click += OnEditToolbarClick;
 
             _sepWinControls = new Panel();
             _sepWinControls.Width = 1;
@@ -453,8 +500,9 @@ namespace SoundCloudDesktop
             rightGroup.Controls.Add(_btnFx);
             rightGroup.Controls.Add(_btnLyrics);
             rightGroup.Controls.Add(_btnTheme);
-            rightGroup.Controls.Add(_btnMini);
             rightGroup.Controls.Add(_btnTopMost);
+            rightGroup.Controls.Add(_btnDesign);
+            rightGroup.Controls.Add(_btnEdit);
             rightGroup.Controls.Add(_btnSettings);
             rightGroup.Controls.Add(_sepWinControls);
             rightGroup.Controls.Add(_btnWinMin);
@@ -466,9 +514,34 @@ namespace SoundCloudDesktop
                 _btnBack, _btnForward, _btnReload,
                 _btnHome, _btnLikes, _btnLibrary, _btnUpload, _btnWave,
                 _btnPrev, _btnPlayPause, _btnNext,
-                _btnFx, _btnLyrics, _btnTheme, _btnMini, _btnTopMost, _btnSettings,
+                _btnFx, _btnLyrics, _btnTheme, _btnTopMost, _btnSettings, _btnDesign, _btnEdit,
                 _btnWinMin, _btnWinMax, _btnWinClose
             };
+
+            _customizableToolbarItems = new List<ToolbarItemDef>
+            {
+                new ToolbarItemDef("back", "Back", _btnBack, true),
+                new ToolbarItemDef("forward", "Forward", _btnForward, true),
+                new ToolbarItemDef("reload", "Reload", _btnReload, true),
+                new ToolbarItemDef("home", "Home", _btnHome, true),
+                new ToolbarItemDef("likes", "Likes", _btnLikes, true),
+                new ToolbarItemDef("library", "Library", _btnLibrary, true),
+                new ToolbarItemDef("upload", "Upload", _btnUpload, true),
+                new ToolbarItemDef("wave", "Wave", _btnWave, true),
+                new ToolbarItemDef("prev", "Previous", _btnPrev, false),
+                new ToolbarItemDef("playpause", "Play / Pause", _btnPlayPause, false),
+                new ToolbarItemDef("next", "Next", _btnNext, false),
+                new ToolbarItemDef("fx", "FX", _btnFx, false),
+                new ToolbarItemDef("lyrics", "Lyrics", _btnLyrics, false),
+                new ToolbarItemDef("theme", "Theme", _btnTheme, false),
+                new ToolbarItemDef("pin", "Pin", _btnTopMost, false),
+                new ToolbarItemDef("settings", "Settings", _btnSettings, false)
+            };
+            _defaultToolbarOrder = new string[_customizableToolbarItems.Count];
+            for (int i = 0; i < _customizableToolbarItems.Count; i++)
+            {
+                _defaultToolbarOrder[i] = _customizableToolbarItems[i].Key;
+            }
 
             _lblNowPlaying = new Label();
             _lblNowPlaying.Dock = DockStyle.Fill;
@@ -489,6 +562,448 @@ namespace SoundCloudDesktop
             _toolbar.Controls.Add(_lblNowPlaying);
             _toolbar.Controls.Add(leftGroup);
             _toolbar.Controls.Add(rightGroup);
+
+            ApplyToolbarCustomization();
+        }
+
+        private List<ToolbarItemDef> GetOrderedToolbarItems()
+        {
+            Dictionary<string, ToolbarItemDef> byKey = new Dictionary<string, ToolbarItemDef>(StringComparer.OrdinalIgnoreCase);
+            foreach (ToolbarItemDef item in _customizableToolbarItems)
+            {
+                byKey[item.Key] = item;
+            }
+            List<ToolbarItemDef> result = new List<ToolbarItemDef>();
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (!string.IsNullOrEmpty(_settings.ToolbarOrder))
+            {
+                string[] parts = _settings.ToolbarOrder.Split(',');
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    string key = parts[i].Trim();
+                    ToolbarItemDef item;
+                    if (byKey.TryGetValue(key, out item) && seen.Add(key))
+                    {
+                        result.Add(item);
+                    }
+                }
+            }
+            foreach (ToolbarItemDef item in _customizableToolbarItems)
+            {
+                if (seen.Add(item.Key))
+                {
+                    result.Add(item);
+                }
+            }
+            return result;
+        }
+
+        private HashSet<string> GetHiddenToolbarKeys()
+        {
+            HashSet<string> hidden = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (!string.IsNullOrEmpty(_settings.ToolbarHidden))
+            {
+                string[] parts = _settings.ToolbarHidden.Split(',');
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    string key = parts[i].Trim();
+                    if (key.Length > 0) hidden.Add(key);
+                }
+            }
+            return hidden;
+        }
+
+        private void ApplyToolbarCustomization()
+        {
+            if (_toolbar == null || _customizableToolbarItems == null) return;
+
+            string size = AppSettings.NormalizeToolbarSize(_settings.ToolbarSize);
+            int tbHeight = 38;
+            Padding tbPad = new Padding(8, 5, 8, 5);
+            int btnHeight = 28;
+            float fontSize = 9.0f;
+            float widthScale = 1.0f;
+            int brandSize = 28;
+            int sepHeight = 18;
+            int sepMarginY = 5;
+
+            if (size == "S")
+            {
+                tbHeight = 32;
+                tbPad = new Padding(6, 3, 6, 3);
+                btnHeight = 24;
+                fontSize = 8.2f;
+                widthScale = 0.86f;
+                brandSize = 24;
+                sepHeight = 15;
+                sepMarginY = 4;
+            }
+            else if (size == "L")
+            {
+                tbHeight = 46;
+                tbPad = new Padding(10, 6, 10, 6);
+                btnHeight = 34;
+                fontSize = 10.0f;
+                widthScale = 1.18f;
+                brandSize = 34;
+                sepHeight = 22;
+                sepMarginY = 6;
+            }
+
+            int customH = AppSettings.NormalizeToolbarHeight(_settings.ToolbarHeight);
+            if (customH >= 32)
+            {
+                tbHeight = customH;
+                if (btnHeight > tbHeight - 6) btnHeight = Math.Max(22, tbHeight - 6);
+                int padY = Math.Max(2, (tbHeight - btnHeight) / 2);
+                tbPad = new Padding(tbPad.Left, padY, tbPad.Right, padY);
+                brandSize = Math.Max(22, Math.Min(36, btnHeight));
+                sepHeight = Math.Max(14, btnHeight - 8);
+                sepMarginY = Math.Max(2, (btnHeight - sepHeight) / 2);
+            }
+
+            Color effectiveBg = GetEffectiveToolbarBg();
+            _toolbar.BackColor = effectiveBg;
+            _leftGroup.BackColor = effectiveBg;
+            _rightGroup.BackColor = effectiveBg;
+            if (_lblNowPlaying != null) _lblNowPlaying.BackColor = effectiveBg;
+            _brandMark.BackColor = effectiveBg;
+            _brandMark.ToolbarBgColor = effectiveBg;
+
+            _toolbar.SuspendLayout();
+            _leftGroup.SuspendLayout();
+            _rightGroup.SuspendLayout();
+
+            _toolbar.Height = tbHeight;
+            _toolbar.Padding = tbPad;
+            _brandMark.Width = brandSize;
+            _brandMark.Height = brandSize;
+            _sepLeft.Height = sepHeight;
+            _sepLeft.Margin = new Padding(5, sepMarginY, 5, sepMarginY);
+            _sepRight.Height = sepHeight;
+            _sepRight.Margin = new Padding(5, sepMarginY, 5, sepMarginY);
+            _sepWinControls.Height = sepHeight;
+            _sepWinControls.Margin = new Padding(5, sepMarginY, 5, sepMarginY);
+
+            foreach (PillToolbarButton btn in _toolbarButtons)
+            {
+                int baseW;
+                if (_baseButtonWidths.TryGetValue(btn, out baseW))
+                {
+                    btn.Width = Math.Max(22, (int)Math.Round(baseW * widthScale));
+                }
+                btn.Height = btnHeight;
+                btn.BackColor = effectiveBg;
+                btn.ToolbarBgColor = effectiveBg;
+                FontStyle style = btn.IsHighlighted ? FontStyle.Bold : FontStyle.Regular;
+                Font oldFont = btn.Font;
+                btn.Font = new Font("Segoe UI", fontSize, style);
+                if (oldFont != null) oldFont.Dispose();
+                btn.Invalidate();
+            }
+            _brandMark.Invalidate();
+
+            HashSet<string> hidden = GetHiddenToolbarKeys();
+            List<ToolbarItemDef> ordered = GetOrderedToolbarItems();
+
+            _leftGroup.Controls.Clear();
+            _leftGroup.Controls.Add(_brandMark);
+            bool leftSepAdded = false;
+            foreach (ToolbarItemDef item in ordered)
+            {
+                if (!item.IsLeft) continue;
+                item.Button.Visible = !hidden.Contains(item.Key);
+                if (!leftSepAdded && (item.Key == "home" || item.Key == "likes" || item.Key == "library" || item.Key == "upload" || item.Key == "wave"))
+                {
+                    _leftGroup.Controls.Add(_sepLeft);
+                    leftSepAdded = true;
+                }
+                _leftGroup.Controls.Add(item.Button);
+            }
+
+            _rightGroup.Controls.Clear();
+            bool rightSepAdded = false;
+            foreach (ToolbarItemDef item in ordered)
+            {
+                if (item.IsLeft) continue;
+                if (string.Equals(item.Key, "settings", StringComparison.OrdinalIgnoreCase)) continue;
+                item.Button.Visible = !hidden.Contains(item.Key);
+                if (!rightSepAdded && (item.Key == "fx" || item.Key == "lyrics" || item.Key == "theme" || item.Key == "pin"))
+                {
+                    _rightGroup.Controls.Add(_sepRight);
+                    rightSepAdded = true;
+                }
+                _rightGroup.Controls.Add(item.Button);
+            }
+            if (!rightSepAdded)
+            {
+                _rightGroup.Controls.Add(_sepRight);
+            }
+            _rightGroup.Controls.Add(_btnDesign);
+            _rightGroup.Controls.Add(_btnEdit);
+            _btnSettings.Visible = !hidden.Contains("settings");
+            _rightGroup.Controls.Add(_btnSettings);
+            _rightGroup.Controls.Add(_sepWinControls);
+            _rightGroup.Controls.Add(_btnWinMin);
+            _rightGroup.Controls.Add(_btnWinMax);
+            _rightGroup.Controls.Add(_btnWinClose);
+
+            _leftGroup.ResumeLayout(true);
+            _rightGroup.ResumeLayout(true);
+            _toolbar.ResumeLayout(true);
+            if (_webView != null)
+            {
+                _webView.PerformLayout();
+            }
+            PerformLayout();
+            _toolbar.Invalidate(true);
+            _toolbar.Update();
+            if (_webView != null)
+            {
+                _webView.Invalidate();
+            }
+            EmitToolbarState();
+        }
+
+        private void SetToolbarEditMode(bool active)
+        {
+            _toolbarEditMode = active;
+            if (_btnEdit != null)
+            {
+                _btnEdit.IsHighlighted = active;
+                _btnEdit.Invalidate();
+            }
+            if (_customizableToolbarItems == null) return;
+            foreach (ToolbarItemDef item in _customizableToolbarItems)
+            {
+                PillToolbarButton btn = item.Button;
+                if (btn == null) continue;
+                btn.IsEditMode = active;
+                if (active)
+                {
+                    if (!_savedToolbarTooltips.ContainsKey(btn))
+                    {
+                        _savedToolbarTooltips[btn] = _toolTip.GetToolTip(btn) ?? "";
+                    }
+                    _toolTip.SetToolTip(btn, item.Label + " \u2014 Customize in Edit panel (show/hide/reorder)");
+                }
+                else
+                {
+                    string orig;
+                    if (_savedToolbarTooltips.TryGetValue(btn, out orig))
+                    {
+                        _toolTip.SetToolTip(btn, orig);
+                    }
+                }
+                btn.Invalidate();
+            }
+            if (!active)
+            {
+                _savedToolbarTooltips.Clear();
+            }
+        }
+
+        private void OnEditToolbarClick(object sender, EventArgs e)
+        {
+            if (_toolbarEditDialog != null && !_toolbarEditDialog.IsDisposed)
+            {
+                _toolbarEditDialog.Close();
+                return;
+            }
+
+            Form dlg = new Form();
+            _toolbarEditDialog = dlg;
+            dlg.Text = "Customize Toolbar";
+            dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
+            dlg.MaximizeBox = false;
+            dlg.MinimizeBox = false;
+            dlg.ShowInTaskbar = false;
+            dlg.StartPosition = FormStartPosition.Manual;
+            dlg.ClientSize = new Size(280, 382);
+            dlg.BackColor = _activeTheme.ToolbarBg;
+            dlg.ForeColor = _activeTheme.TextPrimary;
+            dlg.Font = new Font("Segoe UI", 9f);
+            bool dark = _activeTheme == null || _activeTheme.DarkTitleBar;
+            dlg.Load += delegate { NativeMethods.EnableDarkTitleBar(dlg.Handle, dark); };
+            dlg.FormClosed += delegate
+            {
+                if (_toolbarEditDialog == dlg) _toolbarEditDialog = null;
+                SetToolbarEditMode(false);
+                dlg.Dispose();
+            };
+
+            Point anchor = _btnEdit.PointToScreen(new Point(_btnEdit.Width - dlg.Width, _btnEdit.Height + 2));
+            Rectangle area = Screen.FromControl(this).WorkingArea;
+            int x = Math.Max(area.Left + 8, Math.Min(anchor.X, area.Right - dlg.Width - 8));
+            int y = Math.Max(area.Top + 8, Math.Min(anchor.Y, area.Bottom - dlg.Height - 8));
+            dlg.Location = new Point(x, y);
+
+            Label lblSize = new Label();
+            lblSize.Text = "Toolbar Size";
+            lblSize.ForeColor = _activeTheme.TextMuted;
+            lblSize.Location = new Point(12, 10);
+            lblSize.AutoSize = true;
+            dlg.Controls.Add(lblSize);
+
+            Button btnSizeS = CreateDialogButton("S", 12, 30, 44, 26);
+            Button btnSizeM = CreateDialogButton("M", 62, 30, 44, 26);
+            Button btnSizeL = CreateDialogButton("L", 112, 30, 44, 26);
+            dlg.Controls.Add(btnSizeS);
+            dlg.Controls.Add(btnSizeM);
+            dlg.Controls.Add(btnSizeL);
+
+            Action updateSizeButtons = delegate
+            {
+                string cur = AppSettings.NormalizeToolbarSize(_settings.ToolbarSize);
+                btnSizeS.BackColor = cur == "S" ? _activeTheme.AccentColor : _activeTheme.ButtonHover;
+                btnSizeM.BackColor = cur == "M" ? _activeTheme.AccentColor : _activeTheme.ButtonHover;
+                btnSizeL.BackColor = cur == "L" ? _activeTheme.AccentColor : _activeTheme.ButtonHover;
+            };
+            updateSizeButtons();
+
+            btnSizeS.Click += delegate { _settings.ToolbarSize = "S"; updateSizeButtons(); ApplyToolbarCustomization(); _settings.Save(); };
+            btnSizeM.Click += delegate { _settings.ToolbarSize = "M"; updateSizeButtons(); ApplyToolbarCustomization(); _settings.Save(); };
+            btnSizeL.Click += delegate { _settings.ToolbarSize = "L"; updateSizeButtons(); ApplyToolbarCustomization(); _settings.Save(); };
+
+            Label lblItems = new Label();
+            lblItems.Text = "Buttons (checked = visible)";
+            lblItems.ForeColor = _activeTheme.TextMuted;
+            lblItems.Location = new Point(12, 66);
+            lblItems.AutoSize = true;
+            dlg.Controls.Add(lblItems);
+
+            CheckedListBox list = new CheckedListBox();
+            list.Location = new Point(12, 86);
+            list.Size = new Size(188, 206);
+            list.BackColor = _activeTheme.BodyBg;
+            list.ForeColor = _activeTheme.TextPrimary;
+            list.BorderStyle = BorderStyle.FixedSingle;
+            list.CheckOnClick = true;
+            dlg.Controls.Add(list);
+
+            bool suppressItemCheck = false;
+            Action populateList = delegate
+            {
+                suppressItemCheck = true;
+                list.Items.Clear();
+                HashSet<string> hidden = GetHiddenToolbarKeys();
+                List<ToolbarItemDef> ordered = GetOrderedToolbarItems();
+                foreach (ToolbarItemDef item in ordered)
+                {
+                    list.Items.Add(item, !hidden.Contains(item.Key));
+                }
+                suppressItemCheck = false;
+            };
+            populateList();
+
+            Action persistList = delegate
+            {
+                List<string> orderKeys = new List<string>();
+                List<string> hiddenKeys = new List<string>();
+                for (int i = 0; i < list.Items.Count; i++)
+                {
+                    ToolbarItemDef item = (ToolbarItemDef)list.Items[i];
+                    orderKeys.Add(item.Key);
+                    if (!list.GetItemChecked(i))
+                    {
+                        hiddenKeys.Add(item.Key);
+                    }
+                }
+                _settings.ToolbarOrder = string.Join(",", orderKeys.ToArray());
+                _settings.ToolbarHidden = string.Join(",", hiddenKeys.ToArray());
+                ApplyToolbarCustomization();
+                _settings.Save();
+            };
+
+            list.ItemCheck += delegate(object s, ItemCheckEventArgs ce)
+            {
+                if (suppressItemCheck) return;
+                dlg.BeginInvoke((MethodInvoker)delegate { persistList(); });
+            };
+
+            Button btnUp = CreateDialogButton("Up", 208, 86, 60, 28);
+            Button btnDown = CreateDialogButton("Down", 208, 120, 60, 28);
+            dlg.Controls.Add(btnUp);
+            dlg.Controls.Add(btnDown);
+
+            btnUp.Click += delegate
+            {
+                int idx = list.SelectedIndex;
+                if (idx <= 0) return;
+                suppressItemCheck = true;
+                object item = list.Items[idx];
+                bool isChecked = list.GetItemChecked(idx);
+                list.Items.RemoveAt(idx);
+                list.Items.Insert(idx - 1, item);
+                list.SetItemChecked(idx - 1, isChecked);
+                list.SelectedIndex = idx - 1;
+                suppressItemCheck = false;
+                persistList();
+            };
+
+            btnDown.Click += delegate
+            {
+                int idx = list.SelectedIndex;
+                if (idx < 0 || idx >= list.Items.Count - 1) return;
+                suppressItemCheck = true;
+                object item = list.Items[idx];
+                bool isChecked = list.GetItemChecked(idx);
+                list.Items.RemoveAt(idx);
+                list.Items.Insert(idx + 1, item);
+                list.SetItemChecked(idx + 1, isChecked);
+                list.SelectedIndex = idx + 1;
+                suppressItemCheck = false;
+                persistList();
+            };
+
+            Button btnDesignMode = CreateDialogButton("Visual Design Mode (Pick Panels)", 12, 302, 256, 30);
+            btnDesignMode.BackColor = _activeTheme.ButtonHover;
+            btnDesignMode.FlatAppearance.BorderColor = _activeTheme.AccentColor;
+            dlg.Controls.Add(btnDesignMode);
+            btnDesignMode.Click += delegate
+            {
+                dlg.Close();
+                ToggleCustomThemeStudio();
+            };
+
+            Button btnReset = CreateDialogButton("Reset", 12, 342, 80, 28);
+            Button btnDone = CreateDialogButton("Done", 188, 342, 80, 28);
+            btnDone.BackColor = _activeTheme.AccentColor;
+            dlg.Controls.Add(btnReset);
+            dlg.Controls.Add(btnDone);
+
+            btnReset.Click += delegate
+            {
+                _settings.ToolbarHidden = "";
+                _settings.ToolbarOrder = "";
+                _settings.ToolbarSize = "M";
+                _settings.ToolbarHeight = 0;
+                _settings.ToolbarBgColor = "";
+                updateSizeButtons();
+                populateList();
+                ApplyToolbarCustomization();
+                _settings.Save();
+            };
+
+            btnDone.Click += delegate { dlg.Close(); };
+
+            SetToolbarEditMode(true);
+            dlg.Show(this);
+        }
+
+        private Button CreateDialogButton(string text, int x, int y, int width, int height)
+        {
+            Button btn = new Button();
+            btn.Text = text;
+            btn.Location = new Point(x, y);
+            btn.Size = new Size(width, height);
+            btn.FlatStyle = FlatStyle.Flat;
+            btn.FlatAppearance.BorderColor = _activeTheme.BorderColor;
+            btn.FlatAppearance.BorderSize = 1;
+            btn.BackColor = _activeTheme.ButtonHover;
+            btn.ForeColor = _activeTheme.TextPrimary;
+            btn.Cursor = Cursors.Hand;
+            return btn;
         }
 
         private PillToolbarButton CreateToolbarButton(string text, int width, string tooltip, bool isPill, bool isHighlighted)
@@ -497,6 +1012,7 @@ namespace SoundCloudDesktop
             btn.Text = text;
             btn.Width = width;
             btn.Height = 28;
+            _baseButtonWidths[btn] = width;
             btn.Margin = new Padding(2, 0, 2, 0);
             btn.Padding = new Padding(0);
             btn.IsPillStyle = isPill;
@@ -528,10 +1044,55 @@ namespace SoundCloudDesktop
 
         private void BuildThemeMenu()
         {
+            DarkMenuRenderer renderer = new DarkMenuRenderer(_activeTheme);
             _themeMenu = new ContextMenuStrip();
-            _themeMenu.Renderer = new DarkMenuRenderer(_activeTheme);
+            _themeMenu.Renderer = renderer;
             _themeMenu.ShowImageMargin = true;
             PopulateThemeMenuItems(_themeMenu.Items);
+
+            _themeMenu.Items.Add(new ToolStripSeparator());
+
+            ToolStripMenuItem miCustomStudio = new ToolStripMenuItem("Custom Theme Studio...");
+            miCustomStudio.Click += delegate { OpenCustomThemeStudio(); };
+            _themeMenu.Items.Add(miCustomStudio);
+
+            ToolStripMenuItem miChooseBg = new ToolStripMenuItem("Choose Background Image...");
+            miChooseBg.Click += delegate { ChooseCustomBackgroundImage(); };
+            _themeMenu.Items.Add(miChooseBg);
+
+            _miThemeClearBg = new ToolStripMenuItem("Clear Background Image");
+            _miThemeClearBg.Click += delegate { ClearCustomBackgroundImage(); };
+            _themeMenu.Items.Add(_miThemeClearBg);
+
+            _miThemeDim = new ToolStripMenuItem("Background Dim");
+            _miThemeDim.DropDown.Renderer = renderer;
+            _miDimLight = new ToolStripMenuItem("Light (30%)");
+            _miDimLight.Click += delegate { SetCustomBgDim(30); };
+            _miDimMedium = new ToolStripMenuItem("Medium (55%)");
+            _miDimMedium.Click += delegate { SetCustomBgDim(55); };
+            _miDimHeavy = new ToolStripMenuItem("Heavy (75%)");
+            _miDimHeavy.Click += delegate { SetCustomBgDim(75); };
+            _miThemeDim.DropDownItems.Add(_miDimLight);
+            _miThemeDim.DropDownItems.Add(_miDimMedium);
+            _miThemeDim.DropDownItems.Add(_miDimHeavy);
+            _themeMenu.Items.Add(_miThemeDim);
+
+            _miThemeBlur = new ToolStripMenuItem("Background Blur");
+            _miThemeBlur.DropDown.Renderer = renderer;
+            _miBlurNone = new ToolStripMenuItem("None (0px)");
+            _miBlurNone.Click += delegate { SetCustomBgBlur(0); };
+            _miBlurSoft = new ToolStripMenuItem("Soft (8px)");
+            _miBlurSoft.Click += delegate { SetCustomBgBlur(8); };
+            _miBlurStrong = new ToolStripMenuItem("Strong (16px)");
+            _miBlurStrong.Click += delegate { SetCustomBgBlur(16); };
+            _miThemeBlur.DropDownItems.Add(_miBlurNone);
+            _miThemeBlur.DropDownItems.Add(_miBlurSoft);
+            _miThemeBlur.DropDownItems.Add(_miBlurStrong);
+            _themeMenu.Items.Add(_miThemeBlur);
+
+            _miThemeDynamicAccent = new ToolStripMenuItem("Dynamic Cover Accent");
+            _miThemeDynamicAccent.Click += delegate { ToggleDynamicCoverAccent(); };
+            _themeMenu.Items.Add(_miThemeDynamicAccent);
         }
 
         private void BuildSettingsMenu()
@@ -828,6 +1389,7 @@ namespace SoundCloudDesktop
                 core.Settings.AreDevToolsEnabled = true;
 
                 await core.AddScriptToExecuteOnDocumentCreatedAsync(WebBridge.InitScript);
+                await core.AddScriptToExecuteOnDocumentCreatedAsync(CustomThemeStudioBridge.InitScript);
                 await core.AddScriptToExecuteOnDocumentCreatedAsync(AudioFxBridge.InitScript);
                 await core.AddScriptToExecuteOnDocumentCreatedAsync(LyricsBridge.InitScript);
 
@@ -1048,6 +1610,51 @@ namespace SoundCloudDesktop
                     {
                         BeginInvoke((MethodInvoker)delegate { SetTheme(reqThemeId); });
                     }
+                }
+                else if (string.Equals(msgType, "setToolbarStyle", StringComparison.Ordinal))
+                {
+                    BeginInvoke((MethodInvoker)delegate
+                    {
+                        bool doReset = false;
+                        if (msg.ContainsKey("reset") && msg["reset"] is bool) doReset = (bool)msg["reset"];
+                        if (doReset)
+                        {
+                            _settings.ToolbarHeight = 0;
+                            _settings.ToolbarBgColor = "";
+                            _settings.ToolbarSize = "M";
+                        }
+                        else
+                        {
+                            if (msg.ContainsKey("height") && msg["height"] != null)
+                            {
+                                try
+                                {
+                                    int h = Convert.ToInt32(msg["height"], CultureInfo.InvariantCulture);
+                                    _settings.ToolbarHeight = AppSettings.NormalizeToolbarHeight(h);
+                                }
+                                catch { }
+                            }
+                            if (msg.ContainsKey("bgColor"))
+                            {
+                                string bg = GetString(msg, "bgColor");
+                                _settings.ToolbarBgColor = AppSettings.NormalizeHexColor(bg);
+                            }
+                            if (msg.ContainsKey("size"))
+                            {
+                                string sz = GetString(msg, "size");
+                                if (!string.IsNullOrWhiteSpace(sz))
+                                {
+                                    _settings.ToolbarSize = AppSettings.NormalizeToolbarSize(sz);
+                                }
+                            }
+                        }
+                        ApplyToolbarCustomization();
+                        _settings.Save();
+                    });
+                }
+                else if (string.Equals(msgType, "openToolbarCustomize", StringComparison.Ordinal))
+                {
+                    BeginInvoke((MethodInvoker)delegate { OnEditToolbarClick(null, EventArgs.Empty); });
                 }
                 else if (string.Equals(msgType, "autoUnlockRegion", StringComparison.Ordinal))
                 {
@@ -1454,8 +2061,43 @@ namespace SoundCloudDesktop
             string themeId = _activeTheme != null ? _activeTheme.Id : "original";
             string escapedThemeId = EscapeJsString(themeId);
             string aq = EscapeJsString(AppSettings.NormalizeAudioQuality(_settings.AudioQuality));
-            string script = "if (window.__scDesktop) { window.__scDesktop.setCleanMode(" + cleanArg + "); if (window.__scDesktop.setAdBlock) window.__scDesktop.setAdBlock(" + adArg + "); window.__scDesktop.setMiniMode(" + miniArg + "); if (window.__scDesktop.setTheme) window.__scDesktop.setTheme(\"" + escapedThemeId + "\"); if (window.__scDesktop.setAudioQuality) window.__scDesktop.setAudioQuality(\"" + aq + "\"); }";
+            string bgDataUri = string.Equals(themeId, "custom", StringComparison.OrdinalIgnoreCase) ? EscapeJsString(GetCustomBgDataUri()) : "";
+            string dynAccentArg = _settings.DynamicCoverAccent ? "true" : "false";
+            string bgDim = Math.Max(0, Math.Min(90, _settings.CustomBgDim)).ToString(CultureInfo.InvariantCulture);
+            string bgBlur = Math.Max(0, Math.Min(24, _settings.CustomBgBlur)).ToString(CultureInfo.InvariantCulture);
+            string script = "if (window.__scDesktop) { window.__scDesktop.setCleanMode(" + cleanArg + "); if (window.__scDesktop.setAdBlock) window.__scDesktop.setAdBlock(" + adArg + "); window.__scDesktop.setMiniMode(" + miniArg + "); if (window.__scDesktop.setTheme) window.__scDesktop.setTheme(\"" + escapedThemeId + "\"); if (window.__scDesktop.setCustomBg) window.__scDesktop.setCustomBg(\"" + bgDataUri + "\", " + bgDim + ", " + bgBlur + "); if (window.__scDesktop.setDynamicCoverAccent) window.__scDesktop.setDynamicCoverAccent(" + dynAccentArg + "); if (window.__scDesktop.setAudioQuality) window.__scDesktop.setAudioQuality(\"" + aq + "\"); }";
             RunScript(script);
+            EmitToolbarState();
+        }
+
+        private Color GetEffectiveToolbarBg()
+        {
+            string hex = AppSettings.NormalizeHexColor(_settings != null ? _settings.ToolbarBgColor : "");
+            if (!string.IsNullOrEmpty(hex))
+            {
+                try { return ColorTranslator.FromHtml(hex); } catch { }
+            }
+            return _activeTheme != null ? _activeTheme.ToolbarBg : Color.FromArgb(20, 20, 24);
+        }
+
+        private void EmitToolbarState()
+        {
+            if (!_webReady || _webView == null || _webView.CoreWebView2 == null || _settings == null) return;
+            string sz = AppSettings.NormalizeToolbarSize(_settings.ToolbarSize);
+            int customH = AppSettings.NormalizeToolbarHeight(_settings.ToolbarHeight);
+            int effH = _toolbar != null ? _toolbar.Height : (sz == "S" ? 32 : (sz == "L" ? 46 : 38));
+            string normHex = AppSettings.NormalizeHexColor(_settings.ToolbarBgColor);
+            bool bgEnabled = !string.IsNullOrEmpty(normHex);
+            Color fallbackBg = _activeTheme != null ? _activeTheme.ToolbarBg : Color.FromArgb(20, 20, 24);
+            string displayHex = bgEnabled
+                ? normHex
+                : string.Format(CultureInfo.InvariantCulture, "#{0:x2}{1:x2}{2:x2}", fallbackBg.R, fallbackBg.G, fallbackBg.B);
+            string js = "window.__scToolbarState={height:" + effH.ToString(CultureInfo.InvariantCulture)
+                + ",customHeight:" + customH.ToString(CultureInfo.InvariantCulture)
+                + ",bgEnabled:" + (bgEnabled ? "true" : "false")
+                + ",bgColor:\"" + EscapeJsString(displayHex) + "\""
+                + ",size:\"" + EscapeJsString(sz) + "\"};";
+            RunScript(js);
         }
 
         private static string EscapeJsString(string value)
@@ -1946,6 +2588,100 @@ namespace SoundCloudDesktop
             ApplyPageModes();
         }
 
+        private void OpenCustomThemeStudio()
+        {
+            EmitToolbarState();
+            RunScript("if (window.__scOpenCustomStudio) window.__scOpenCustomStudio();");
+        }
+
+        private void ToggleCustomThemeStudio()
+        {
+            EmitToolbarState();
+            RunScript("if (window.__scToggleCustomStudio) window.__scToggleCustomStudio(); else if (window.__scOpenCustomStudio) window.__scOpenCustomStudio();");
+        }
+
+        private void ChooseCustomBackgroundImage()
+        {
+            using (OpenFileDialog dlg = new OpenFileDialog())
+            {
+                dlg.Title = "Choose Background Image";
+                dlg.Filter = "Images (*.png;*.jpg;*.jpeg;*.webp)|*.png;*.jpg;*.jpeg;*.webp";
+                dlg.Multiselect = false;
+                if (dlg.ShowDialog(this) == DialogResult.OK && !string.IsNullOrEmpty(dlg.FileName))
+                {
+                    _settings.CustomBgPath = dlg.FileName;
+                    _cachedCustomBgPath = "";
+                    _cachedCustomBgDataUri = "";
+                    SetTheme("custom");
+                }
+            }
+        }
+
+        private void ClearCustomBackgroundImage()
+        {
+            _settings.CustomBgPath = "";
+            _cachedCustomBgPath = "";
+            _cachedCustomBgDataUri = "";
+            _settings.Save();
+            ApplyPageModes();
+            UpdateThemeMenuChecks();
+        }
+
+        private void SetCustomBgDim(int dim)
+        {
+            _settings.CustomBgDim = Math.Max(0, Math.Min(90, dim));
+            _settings.Save();
+            ApplyPageModes();
+            UpdateThemeMenuChecks();
+        }
+
+        private void SetCustomBgBlur(int blur)
+        {
+            _settings.CustomBgBlur = Math.Max(0, Math.Min(24, blur));
+            _settings.Save();
+            ApplyPageModes();
+            UpdateThemeMenuChecks();
+        }
+
+        private void ToggleDynamicCoverAccent()
+        {
+            _settings.DynamicCoverAccent = !_settings.DynamicCoverAccent;
+            _settings.Save();
+            ApplyPageModes();
+            UpdateThemeMenuChecks();
+        }
+
+        private string GetCustomBgDataUri()
+        {
+            string path = _settings.CustomBgPath;
+            if (string.IsNullOrEmpty(path) || !File.Exists(path))
+            {
+                _cachedCustomBgPath = "";
+                _cachedCustomBgDataUri = "";
+                return "";
+            }
+            if (string.Equals(_cachedCustomBgPath, path, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(_cachedCustomBgDataUri))
+            {
+                return _cachedCustomBgDataUri;
+            }
+            try
+            {
+                byte[] bytes = File.ReadAllBytes(path);
+                string ext = Path.GetExtension(path).ToLowerInvariant();
+                string mime = "image/jpeg";
+                if (ext == ".png") mime = "image/png";
+                else if (ext == ".webp") mime = "image/webp";
+                string dataUri = "data:" + mime + ";base64," + Convert.ToBase64String(bytes);
+                _cachedCustomBgPath = path;
+                _cachedCustomBgDataUri = dataUri;
+                return dataUri;
+            }
+            catch
+            {
+                return "";
+            }
+        }
+
         private void ApplyThemeToShell()
         {
             ThemeDefinition theme = _activeTheme;
@@ -1958,16 +2694,20 @@ namespace SoundCloudDesktop
                 NativeMethods.EnableDarkTitleBar(Handle, theme.DarkTitleBar);
             }
 
+            Color effToolbarBg = GetEffectiveToolbarBg();
             if (_toolbar != null)
             {
-                _toolbar.BackColor = theme.ToolbarBg;
-                _toolbar.Invalidate();
+                _toolbar.BackColor = effToolbarBg;
             }
+            if (_leftGroup != null) _leftGroup.BackColor = effToolbarBg;
+            if (_rightGroup != null) _rightGroup.BackColor = effToolbarBg;
+            if (_lblNowPlaying != null) _lblNowPlaying.BackColor = effToolbarBg;
 
             if (_brandMark != null)
             {
                 _brandMark.AccentColor = theme.AccentColor;
-                _brandMark.ToolbarBgColor = theme.ToolbarBg;
+                _brandMark.BackColor = effToolbarBg;
+                _brandMark.ToolbarBgColor = effToolbarBg;
                 _brandMark.Invalidate();
             }
 
@@ -1986,11 +2726,16 @@ namespace SoundCloudDesktop
                         btn.AccentColor = theme.AccentColor;
                         btn.HoverColor = theme.ButtonHover;
                         btn.DownColor = theme.ButtonDown;
-                        btn.ToolbarBgColor = theme.ToolbarBg;
+                        btn.BackColor = effToolbarBg;
+                        btn.ToolbarBgColor = effToolbarBg;
                         btn.BorderTint = theme.BorderColor;
                         btn.Invalidate();
                     }
                 }
+            }
+            if (_toolbar != null)
+            {
+                _toolbar.Invalidate(true);
             }
 
             if (_webView != null)
@@ -2002,6 +2747,8 @@ namespace SoundCloudDesktop
             if (_settingsMenu != null) _settingsMenu.Renderer = renderer;
             if (_trayMenu != null) _trayMenu.Renderer = renderer;
             if (_themeMenu != null) _themeMenu.Renderer = renderer;
+            if (_miThemeDim != null && _miThemeDim.DropDown != null) _miThemeDim.DropDown.Renderer = renderer;
+            if (_miThemeBlur != null && _miThemeBlur.DropDown != null) _miThemeBlur.DropDown.Renderer = renderer;
             if (_miSettingsTheme != null && _miSettingsTheme.DropDown != null)
             {
                 _miSettingsTheme.DropDown.Renderer = renderer;
@@ -2050,6 +2797,14 @@ namespace SoundCloudDesktop
                 string itemId = item.Tag as string;
                 item.Checked = string.Equals(itemId, activeId, StringComparison.OrdinalIgnoreCase);
             }
+            if (_miThemeClearBg != null) _miThemeClearBg.Enabled = !string.IsNullOrEmpty(_settings.CustomBgPath);
+            if (_miDimLight != null) _miDimLight.Checked = _settings.CustomBgDim <= 35;
+            if (_miDimMedium != null) _miDimMedium.Checked = _settings.CustomBgDim > 35 && _settings.CustomBgDim <= 65;
+            if (_miDimHeavy != null) _miDimHeavy.Checked = _settings.CustomBgDim > 65;
+            if (_miBlurNone != null) _miBlurNone.Checked = _settings.CustomBgBlur <= 2;
+            if (_miBlurSoft != null) _miBlurSoft.Checked = _settings.CustomBgBlur > 2 && _settings.CustomBgBlur <= 12;
+            if (_miBlurStrong != null) _miBlurStrong.Checked = _settings.CustomBgBlur > 12;
+            if (_miThemeDynamicAccent != null) _miThemeDynamicAccent.Checked = _settings.DynamicCoverAccent;
         }
 
         private void UpdateUiState()
@@ -2084,9 +2839,6 @@ namespace SoundCloudDesktop
             _btnTheme.ForeColor = _activeTheme.AccentColor;
             _btnTheme.IsHighlighted = true;
             _btnTheme.Invalidate();
-            _btnMini.ForeColor = _isMiniMode ? _activeTheme.AccentColor : _activeTheme.TextPrimary;
-            _btnMini.IsHighlighted = _isMiniMode;
-            _btnMini.Invalidate();
             _btnTopMost.ForeColor = _settings.AlwaysOnTop ? _activeTheme.AccentColor : _activeTheme.TextPrimary;
             _btnTopMost.IsHighlighted = _settings.AlwaysOnTop;
             _btnTopMost.Invalidate();
@@ -2971,6 +3723,7 @@ namespace SoundCloudDesktop
             public bool IsPillStyle;
             public bool IsHighlighted;
             public bool IsCloseButton;
+            public bool IsEditMode;
             public Color AccentColor = Color.FromArgb(255, 85, 0);
             public Color HoverColor = Color.FromArgb(40, 40, 40);
             public Color DownColor = Color.FromArgb(55, 55, 55);
@@ -3060,13 +3813,27 @@ namespace SoundCloudDesktop
                         }
                     }
 
-                    if (!IsCloseButton && ((_hovered && Enabled) || IsPillStyle || IsHighlighted))
+                    if (!IsCloseButton && ((_hovered && Enabled) || IsPillStyle || IsHighlighted || IsEditMode))
                     {
-                        int alpha = _hovered ? 56 : (IsHighlighted ? 44 : 26);
-                        Color borderColor = Color.FromArgb(alpha, BorderTint);
-                        using (Pen border = new Pen(borderColor, 1f))
+                        if (IsEditMode)
                         {
-                            g.DrawPath(border, path);
+                            Color dashColor = _hovered
+                                ? Color.FromArgb(220, AccentColor)
+                                : Color.FromArgb(90, AccentColor);
+                            using (Pen border = new Pen(dashColor, 1f))
+                            {
+                                border.DashStyle = DashStyle.Dash;
+                                g.DrawPath(border, path);
+                            }
+                        }
+                        else
+                        {
+                            int alpha = _hovered ? 56 : (IsHighlighted ? 44 : 26);
+                            Color borderColor = Color.FromArgb(alpha, BorderTint);
+                            using (Pen border = new Pen(borderColor, 1f))
+                            {
+                                g.DrawPath(border, path);
+                            }
                         }
                     }
                 }

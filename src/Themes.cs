@@ -96,7 +96,63 @@ namespace SoundCloudDesktop
                 true,
                 0x141418, 0x0C0C0F, 0x2A2A32, 0xFFCC00,
                 0xF7F7FA, 0x9B9BA8, 0x22222A, 0x2E2E38,
-                0x18181D, 0x26262E, 0x343440, 0xF7F7FA, 0x9B9BA8)
+                0x18181D, 0x26262E, 0x343440, 0xF7F7FA, 0x9B9BA8),
+            Create(
+                "graphite",
+                "Graphite / Slate",
+                true,
+                0x2B2D31, 0x1E1F22, 0x383A40, 0x60A5FA,
+                0xF2F3F5, 0x949BA4, 0x35373C, 0x404249,
+                0x232428, 0x35373C, 0x3F4147, 0xF2F3F5, 0x949BA4),
+            Create(
+                "nord",
+                "Midnight Blue / Nord",
+                true,
+                0x242D3A, 0x1B222C, 0x344052, 0x88C0D0,
+                0xECEFF4, 0x9AA5B8, 0x2E3847, 0x384456,
+                0x1F2732, 0x2E3847, 0x3B4759, 0xECEFF4, 0x9AA5B8),
+            Create(
+                "dracula",
+                "Muted Plum / Dracula",
+                true,
+                0x282A36, 0x1E1F29, 0x3B3E52, 0xBD93F9,
+                0xF8F8F2, 0x9FA3BD, 0x343746, 0x414558,
+                0x21222C, 0x343746, 0x44475A, 0xF8F8F2, 0x9FA3BD),
+            Create(
+                "gruvbox",
+                "Warm Espresso / Gruvbox",
+                true,
+                0x282828, 0x1D2021, 0x3C3836, 0xD79921,
+                0xEBDBB2, 0xA89984, 0x363432, 0x45413E,
+                0x222324, 0x32302F, 0x45403D, 0xEBDBB2, 0xA89984),
+            Create(
+                "forest",
+                "Deep Moss / Forest",
+                true,
+                0x1D2621, 0x141B17, 0x2E3D34, 0x73B088,
+                0xE8F1EB, 0x8EA395, 0x26322B, 0x303F36,
+                0x18201C, 0x26322B, 0x34443B, 0xE8F1EB, 0x8EA395),
+            Create(
+                "sakura",
+                "Dusk Rose / Sakura",
+                true,
+                0x282026, 0x1D171C, 0x3D303A, 0xD98EA8,
+                0xF5ECF0, 0xAE9AA4, 0x342A32, 0x42353F,
+                0x211A20, 0x342A32, 0x463843, 0xF5ECF0, 0xAE9AA4),
+            Create(
+                "paper",
+                "Warm Paper / Light Fluent",
+                false,
+                0xF3F3F3, 0xFFFFFF, 0xE0E0E4, 0xFF5500,
+                0x1F2328, 0x57606A, 0xE6E6EA, 0xD8D8DE,
+                0xFFFFFF, 0xF0F0F4, 0xD6D6DC, 0x1F2328, 0x6E7781),
+            Create(
+                "custom",
+                "Custom Background Image",
+                true,
+                0x16161C, 0x0E0E14, 0x2C2C38, 0x60A5FA,
+                0xF2F3F7, 0xA6AAB8, 0x24242E, 0x323240,
+                0x18181F, 0x282834, 0x383848, 0xF2F3F7, 0x989CAC)
         };
 
         public static ThemeDefinition GetById(string id)
