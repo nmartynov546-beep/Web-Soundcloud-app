@@ -1742,15 +1742,33 @@ namespace SoundCloudDesktop
         '#sc-lyr-page .ms input{width:100%;box-sizing:border-box;padding:7px 10px;border-radius:5px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.04);color:#fff;font:13px \x27Segoe UI Variable Text\x27,\x27Segoe UI\x27,system-ui,sans-serif}' +
         '#sc-lyr-page .ms-row{display:flex;gap:8px;flex-wrap:wrap}' +
         '#sc-lyr-page .stage{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;background:#2c2c2c;border:1px solid rgba(255,255,255,.08);border-radius:8px;overflow:hidden}' +
-        '#sc-lyr-page .stg-hd{display:flex;align-items:center;gap:10px;padding:12px 24px 10px;border-bottom:1px solid rgba(255,255,255,.08)}' +
+        '#sc-lyr-page .stg-hd{position:relative;z-index:35;overflow:visible;display:flex;align-items:center;gap:10px;padding:12px 24px 10px;border-bottom:1px solid rgba(255,255,255,.08)}' +
         '#sc-lyr-page .stg-t{font-size:15px;font-weight:600;letter-spacing:0}' +
         '#sc-lyr-page .live-b{font-size:10px;font-weight:600;letter-spacing:.5px;padding:3px 7px;border-radius:4px;background:rgba(255,255,255,.06);color:rgb(var(--sc-glow));border:1px solid rgba(255,255,255,.08)}' +
-        '#sc-lyr-page .sync-box{margin-left:auto;display:inline-flex;align-items:center;gap:4px;padding:3px 6px;border-radius:5px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);font-size:11px}' +
+        '#sc-lyr-page .sync-box{position:relative;margin-left:auto;display:inline-flex;align-items:center;gap:4px;padding:3px 6px;border-radius:5px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);font-size:11px}' +
         '#sc-lyr-page .sync-lbl{font-size:10px;font-weight:600;opacity:.65;padding:0 4px}' +
         '#sc-lyr-page .sync-b{width:22px;height:22px;border-radius:4px;border:0;background:rgba(255,255,255,.06);color:inherit;font:600 13px Consolas,monospace;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}' +
         '#sc-lyr-page .sync-b:hover{background:rgba(255,255,255,.12)}' +
         '#sc-lyr-page .sync-v{font:600 11px Consolas,monospace;padding:2px 6px;cursor:pointer;border-radius:4px;min-width:42px;text-align:center}' +
         '#sc-lyr-page .sync-v:hover{background:rgba(255,255,255,.08)}' +
+        '#sc-lyr-page .sync-pre-btn{height:22px;padding:0 7px;margin-left:2px;border-radius:4px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.06);color:inherit;font:600 10.5px \x27Segoe UI Variable Text\x27,\x27Segoe UI\x27,system-ui,sans-serif;cursor:pointer;display:inline-flex;align-items:center;gap:3px;white-space:nowrap}' +
+        '#sc-lyr-page .sync-pre-btn:hover,#sc-lyr-page .sync-pre-btn.open{background:rgba(255,255,255,.12)}' +
+        '#sc-lyr-page .sync-pop{position:absolute;top:calc(100% + 6px);right:0;z-index:40;min-width:228px;padding:8px;border-radius:8px;background:#262626;border:1px solid rgba(255,255,255,.12);box-shadow:0 10px 28px rgba(0,0,0,.48);display:none;flex-direction:column;gap:6px;color:#f3f3f3}' +
+        '#sc-lyr-page .sync-pop.on{display:flex}' +
+        '#sc-lyr-page .sync-pop-list{display:flex;flex-direction:column;gap:3px;max-height:210px;overflow-y:auto}' +
+        '#sc-lyr-page .sync-pop-empty{font-size:11px;opacity:.6;padding:6px 4px;text-align:center}' +
+        '#sc-lyr-page .sync-pre-row{display:flex;align-items:center;gap:6px;padding:5px 6px;border-radius:5px;border:1px solid transparent;cursor:pointer;font-size:11.5px;transition:background .12s ease}' +
+        '#sc-lyr-page .sync-pre-row:hover{background:rgba(255,255,255,.08)}' +
+        '#sc-lyr-page .sync-pre-row.act{background:rgba(var(--sc-glow),.16);border-color:rgba(var(--sc-glow),.42)}' +
+        '#sc-lyr-page .sync-pre-nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+        '#sc-lyr-page .sync-pre-off{font:600 10px Consolas,monospace;padding:1.5px 5px;border-radius:4px;background:rgba(255,255,255,.08);opacity:.9;flex-shrink:0}' +
+        '#sc-lyr-page .sync-pre-del{width:18px;height:18px;border:0;border-radius:4px;background:transparent;color:inherit;opacity:.55;cursor:pointer;font:600 13px/1 Consolas,monospace;display:inline-flex;align-items:center;justify-content:center;padding:0;flex-shrink:0}' +
+        '#sc-lyr-page .sync-pre-del:hover{opacity:1;background:rgba(255,255,255,.12)}' +
+        '#sc-lyr-page .sync-pre-add{display:flex;gap:5px;padding-top:6px;border-top:1px solid rgba(255,255,255,.08)}' +
+        '#sc-lyr-page .sync-pre-in{flex:1;min-width:0;padding:5px 7px;border-radius:4px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:inherit;font:11.5px \x27Segoe UI Variable Text\x27,\x27Segoe UI\x27,system-ui,sans-serif;outline:none}' +
+        '#sc-lyr-page .sync-pre-in:focus{border-color:rgba(var(--sc-glow),.6)}' +
+        '#sc-lyr-page .sync-pre-save{padding:5px 8px;border-radius:4px;border:0;background:rgb(var(--sc-glow));color:#fff;font:600 10.5px \x27Segoe UI Variable Text\x27,\x27Segoe UI\x27,system-ui,sans-serif;cursor:pointer;white-space:nowrap}' +
+        '#sc-lyr-page .sync-pre-save:hover{filter:brightness(1.08)}' +
         '#sc-popups{position:absolute;top:64px;right:20px;z-index:20;display:flex;flex-direction:column;gap:10px;width:min(365px,88vw);pointer-events:none}' +
         '#sc-lyr-page .pop{--pop-c:var(--sc-accent-rgb,255,85,0);position:relative;pointer-events:auto;overflow:hidden;border-radius:8px;padding:12px 14px 14px;background:#2c2c2c;border:1px solid rgba(255,255,255,.08);box-shadow:0 8px 32px rgba(0,0,0,.45);color:var(--sc-text,#f3f3f3);display:flex;align-items:flex-start;gap:12px;cursor:pointer;animation:scPopIn .22s ease both;will-change:transform,opacity}' +
         '#sc-lyr-page .pop[data-tag=\'LYRIC\']{--pop-c:236,72,153}' +
@@ -1817,6 +1835,15 @@ namespace SoundCloudDesktop
         'html.sc-theme-light #sc-lyr-page .stg-hd{border-bottom-color:rgba(0,0,0,.08)}' +
         'html.sc-theme-light #sc-lyr-page .sync-box{background:rgba(0,0,0,.04);border-color:rgba(0,0,0,.08)}' +
         'html.sc-theme-light #sc-lyr-page .sync-b{background:rgba(0,0,0,.06)}' +
+        'html.sc-theme-light #sc-lyr-page .sync-pre-btn{background:rgba(0,0,0,.06);border-color:rgba(0,0,0,.1);color:#1a1a1d}' +
+        'html.sc-theme-light #sc-lyr-page .sync-pre-btn:hover,html.sc-theme-light #sc-lyr-page .sync-pre-btn.open{background:rgba(0,0,0,.1)}' +
+        'html.sc-theme-light #sc-lyr-page .sync-pop{background:#ffffff;border-color:rgba(0,0,0,.12);box-shadow:0 10px 28px rgba(0,0,0,.14);color:#1a1a1d}' +
+        'html.sc-theme-light #sc-lyr-page .sync-pre-row:hover{background:rgba(0,0,0,.06)}' +
+        'html.sc-theme-light #sc-lyr-page .sync-pre-row.act{background:rgba(var(--sc-glow),.14);border-color:rgba(var(--sc-glow),.42)}' +
+        'html.sc-theme-light #sc-lyr-page .sync-pre-off{background:rgba(0,0,0,.07)}' +
+        'html.sc-theme-light #sc-lyr-page .sync-pre-del:hover{background:rgba(0,0,0,.1)}' +
+        'html.sc-theme-light #sc-lyr-page .sync-pre-add{border-top-color:rgba(0,0,0,.08)}' +
+        'html.sc-theme-light #sc-lyr-page .sync-pre-in{background:rgba(0,0,0,.03);border-color:rgba(0,0,0,.14);color:#1a1a1d}' +
         'html.sc-theme-light #sc-lyr-page .btn,html.sc-theme-light #sc-lyr-page .cbtn:not(.pp){color:#1a1a1d;background:rgba(0,0,0,.04);border-color:rgba(0,0,0,.08)}' +
         'html.sc-theme-light #sc-lyr-page .btn:hover,html.sc-theme-light #sc-lyr-page .cbtn:not(.pp):hover{background:rgba(0,0,0,.08)}' +
         'html.sc-theme-light #sc-lyr-page .pill{color:#1a1a1d;background:rgba(0,0,0,.04);border-color:rgba(0,0,0,.08)}' +
@@ -1894,7 +1921,7 @@ namespace SoundCloudDesktop
         return true;
     }
 
-    var panel, body, head, msg, page, pbody, pmsg, pBg, pMathBg, pClk, pIsl, pIslArt, pIslT, pIslEq, pArt, pCardSub, pNowLbl, pTt, pAr, pTc, pSeek, pSeekF, pEl, pRm, pPp, pVolBtn, pVolSl, pVolPct, pDot, pViz, pTele, pLike, pSpeed, pStyleBtn, pSyncBgBtn, pRegBtn, pWaveBtn, pCardVibe, pStripeF, pVibeCnt, pVibeIco, pRingFg, pRingPct, pVibeCur, pVibeNxt, pVibeNxt2, pVibeView, pQueueView, pWaveView, pMsView, pTabBtns, pTabPanes, pPill, pLiveBadge, pAi, pTi, pPopups, pSyncVal;
+    var panel, body, head, msg, page, pbody, pmsg, pBg, pMathBg, pClk, pIsl, pIslArt, pIslT, pIslEq, pArt, pCardSub, pNowLbl, pTt, pAr, pTc, pSeek, pSeekF, pEl, pRm, pPp, pVolBtn, pVolSl, pVolPct, pDot, pViz, pTele, pLike, pSpeed, pStyleBtn, pSyncBgBtn, pRegBtn, pWaveBtn, pCardVibe, pStripeF, pVibeCnt, pVibeIco, pRingFg, pRingPct, pVibeCur, pVibeNxt, pVibeNxt2, pVibeView, pQueueView, pWaveView, pMsView, pTabBtns, pTabPanes, pPill, pLiveBadge, pAi, pTi, pPopups, pSyncVal, syncVolUi = null;
     var SYNC_BG_KEY = 'sc_lyrics_sync_bg_v1';
     function getSavedSyncBg() {
         try {
@@ -1984,11 +2011,54 @@ namespace SoundCloudDesktop
             node.textContent = fallbackText || '\u266B';
         }
     }
+    var SYNC_PRESETS_KEY = 'sc_lyrics_sync_presets_v1';
+    var DEFAULT_SYNC_PRESETS = [
+        { id: 'p0', name: '\u041e\u0431\u044b\u0447\u043d\u044b\u0439', offset: 0 },
+        { id: 'p1', name: '\u0420\u0430\u043d\u044c\u0448\u0435 +0.5s', offset: 0.5 },
+        { id: 'p2', name: '\u041f\u043e\u0437\u0436\u0435 -0.5s', offset: -0.5 }
+    ];
+    function normSyncOffset(v) {
+        var n = Number(v);
+        if (!isFinite(n)) n = 0;
+        return Math.max(-30, Math.min(30, Math.round(n * 10) / 10));
+    }
+    function loadSyncPresets() {
+        try {
+            var raw = localStorage.getItem(SYNC_PRESETS_KEY);
+            if (raw === null) {
+                var seeded = DEFAULT_SYNC_PRESETS.map(function (p) { return { id: p.id, name: p.name, offset: p.offset }; });
+                saveSyncPresets(seeded);
+                return seeded;
+            }
+            var arr = JSON.parse(raw);
+            if (!Array.isArray(arr)) return [];
+            var out = [];
+            for (var i = 0; i < arr.length; i++) {
+                var p = arr[i];
+                if (!p || typeof p !== 'object') continue;
+                var name = typeof p.name === 'string' ? p.name.trim() : '';
+                if (!name) continue;
+                out.push({
+                    id: typeof p.id === 'string' && p.id ? p.id : ('p' + Date.now() + '_' + i),
+                    name: name,
+                    offset: normSyncOffset(p.offset)
+                });
+            }
+            return out;
+        } catch (_) {
+            return [];
+        }
+    }
+    function saveSyncPresets(list) {
+        try { localStorage.setItem(SYNC_PRESETS_KEY, JSON.stringify(list || [])); } catch (_) {}
+    }
+    var renderSyncPresetsFn = null;
     function setSyncOffset(v, announce) {
-        var clamped = Math.max(-30, Math.min(30, Math.round(v * 10) / 10));
+        var clamped = normSyncOffset(v);
         S.syncOffset = clamped;
         try { localStorage.setItem('aw_lyrics_offset', clamped.toFixed(1)); } catch (_) {}
         if (pSyncVal) pSyncVal.textContent = fmtOffset(clamped);
+        if (renderSyncPresetsFn) renderSyncPresetsFn();
         highlight(pos() + S.syncOffset + syncLeadSec(), true);
         if (announce) {
             showPopup('Sync Offset', clamped === 0 ? 'Reset to 0.0s' : ('Adjusted to ' + fmtOffset(clamped)), 'sync', '', null, null, 2400, 'SYNC');
@@ -2962,7 +3032,8 @@ namespace SoundCloudDesktop
         pVolSl.value = '85';
         pVolPct = el('span', 'vol-pct', volRow, '85%');
 
-        function syncVolUi() {
+        var isDraggingVol = false;
+        syncVolUi = function () {
             var eng = window.__scSmartEngine;
             var v = eng && typeof eng.getVolume === 'function' ? eng.getVolume() : null;
             var muted = eng && typeof eng.isMuted === 'function' ? !!eng.isMuted() : false;
@@ -2972,10 +3043,13 @@ namespace SoundCloudDesktop
                 if (ma && ma.muted) muted = true;
             }
             var pct = muted ? 0 : Math.round(Math.max(0, Math.min(1, v)) * 100);
-            if (pVolSl) pVolSl.value = String(pct);
+            if (pVolSl && !isDraggingVol) pVolSl.value = String(pct);
             if (pVolPct) pVolPct.textContent = pct + '%';
             if (pVolBtn) pVolBtn.innerHTML = (muted || pct === 0) ? SVG_VOL_MUTE : SVG_VOL;
-        }
+        };
+        pVolSl.addEventListener('pointerdown', function () { isDraggingVol = true; });
+        window.addEventListener('pointerup', function () { isDraggingVol = false; });
+        window.addEventListener('pointercancel', function () { isDraggingVol = false; });
         syncVolUi();
         window.addEventListener('aurawave-volume-changed', syncVolUi);
         pVolSl.oninput = function () {
@@ -3093,6 +3167,91 @@ namespace SoundCloudDesktop
         pSyncVal.onclick = function () { setSyncOffset(0, true); };
         var bSyncP = el('button', 'sync-b', syncBox, '+'); bSyncP.type = 'button'; bSyncP.title = 'Advance lyrics +0.1s (Shift: +1s)';
         bSyncP.onclick = function (ev) { setSyncOffset(S.syncOffset + (ev && ev.shiftKey ? 1.0 : 0.1), true); };
+        var bSyncPre = el('button', 'sync-pre-btn', syncBox, '\u041f\u0440\u0435\u0441\u0435\u0442\u044b \u25be');
+        bSyncPre.type = 'button';
+        bSyncPre.title = '\u041f\u0440\u0435\u0441\u0435\u0442\u044b \u0441\u0438\u043d\u0445\u0440\u043e\u043d\u0438\u0437\u0430\u0446\u0438\u0438';
+        var syncPop = el('div', 'sync-pop', syncBox);
+        var syncPopList = el('div', 'sync-pop-list', syncPop);
+        var syncAddRow = el('div', 'sync-pre-add', syncPop);
+        var syncPreIn = el('input', 'sync-pre-in', syncAddRow);
+        syncPreIn.type = 'text';
+        syncPreIn.placeholder = '\u0418\u043c\u044f \u043f\u0440\u0435\u0441\u0435\u0442\u0430...';
+        syncPreIn.maxLength = 40;
+        var syncPreSave = el('button', 'sync-pre-save', syncAddRow, '\u0421\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c');
+        syncPreSave.type = 'button';
+        function setSyncPopOpen(open) {
+            syncPop.classList.toggle('on', !!open);
+            bSyncPre.classList.toggle('open', !!open);
+            if (open) renderSyncPresets();
+        }
+        function renderSyncPresets() {
+            syncPopList.innerHTML = '';
+            var list = loadSyncPresets();
+            if (!list.length) {
+                el('div', 'sync-pop-empty', syncPopList, '\u041d\u0435\u0442 \u043f\u0440\u0435\u0441\u0435\u0442\u043e\u0432');
+                return;
+            }
+            list.forEach(function (preset) {
+                var isAct = Math.abs(preset.offset - S.syncOffset) < 0.05;
+                var row = el('div', 'sync-pre-row' + (isAct ? ' act' : ''), syncPopList);
+                el('span', 'sync-pre-nm', row, preset.name);
+                el('span', 'sync-pre-off', row, fmtOffset(preset.offset));
+                var del = el('button', 'sync-pre-del', row, '\u00d7');
+                del.type = 'button';
+                del.title = '\u0423\u0434\u0430\u043b\u0438\u0442\u044c';
+                del.onclick = function (ev) {
+                    ev.stopPropagation();
+                    var next = loadSyncPresets().filter(function (item) { return item.id !== preset.id; });
+                    saveSyncPresets(next);
+                    renderSyncPresets();
+                };
+                row.onclick = function () {
+                    setSyncOffset(preset.offset, true);
+                    setSyncPopOpen(false);
+                };
+            });
+        }
+        renderSyncPresetsFn = function () {
+            if (syncPop.classList.contains('on')) renderSyncPresets();
+        };
+        function addCurrentSyncPreset() {
+            var off = normSyncOffset(S.syncOffset);
+            var nm = (syncPreIn.value || '').trim();
+            if (!nm) nm = '\u0421\u0438\u043d\u043a ' + fmtOffset(off);
+            var list = loadSyncPresets();
+            list.push({ id: 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1000), name: nm, offset: off });
+            saveSyncPresets(list);
+            syncPreIn.value = '';
+            renderSyncPresets();
+        }
+        bSyncPre.onclick = function (ev) {
+            ev.stopPropagation();
+            setSyncPopOpen(!syncPop.classList.contains('on'));
+        };
+        syncPreSave.onclick = function (ev) {
+            ev.stopPropagation();
+            addCurrentSyncPreset();
+        };
+        syncPreIn.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Enter') {
+                ev.preventDefault();
+                ev.stopPropagation();
+                addCurrentSyncPreset();
+            } else if (ev.key !== 'Escape') {
+                ev.stopPropagation();
+            }
+        });
+        document.addEventListener('mousedown', function (ev) {
+            if (syncPop.classList.contains('on') && !syncBox.contains(ev.target)) {
+                setSyncPopOpen(false);
+            }
+        });
+        document.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Escape' && syncPop.classList.contains('on')) {
+                ev.stopPropagation();
+                setSyncPopOpen(false);
+            }
+        });
         pbody = el('div', 'pb', stg);
         attachBrowsePeek(pbody, true);
         pmsg = el('div', 'pm', stg);
@@ -3133,6 +3292,10 @@ namespace SoundCloudDesktop
         applySyncBgState(true);
         notifyState();
         if (S.pageOn) {
+            if (window.__scSmartEngine && typeof window.__scSmartEngine.syncFromNative === 'function') {
+                try { window.__scSmartEngine.syncFromNative(); } catch (_) {}
+            }
+            if (typeof syncVolUi === 'function') syncVolUi();
             if (!wasOpen) {
                 var curInfo = info();
                 if (curInfo.title) {

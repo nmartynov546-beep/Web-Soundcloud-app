@@ -2271,28 +2271,51 @@ namespace SoundCloudDesktop
     let engineAudio = null;
     let engineVolume = 0.85;
     let engineMuted = false;
+    let isSyncingToNative = false;
+    let isApplyingEngineVol = false;
+    let syncToNativeTimer = 0;
+    let pendingNativeVolSync = false;
+    let lastNativeSyncTarget = null;
+    let lastEngineSetAt = 0;
+    let nativeVolDebounceTimer = 0;
+    let nativeVolCalibTimer = 0;
     try {
         const sv = parseFloat(localStorage.getItem('aw_volume'));
         if (Number.isFinite(sv) && sv >= 0 && sv <= 1) engineVolume = sv;
         engineMuted = localStorage.getItem('aw_muted') === '1';
     } catch (_) {}
 
-    function applyVolumeToAllAudio() {
+    function beginSyncToNative() {
+        isSyncingToNative = true;
+        if (syncToNativeTimer) clearTimeout(syncToNativeTimer);
+        syncToNativeTimer = setTimeout(function () {
+            isSyncingToNative = false;
+            syncToNativeTimer = 0;
+        }, 400);
+    }
+
+    function applyVolumeToAllAudio(skipEvent) {
         const v = Math.max(0, Math.min(1, engineVolume));
-        if (engineAudio) {
-            engineAudio.volume = v;
-            engineAudio.muted = !!engineMuted;
-        }
+        isApplyingEngineVol = true;
         try {
-            const medias = document.querySelectorAll('audio, video');
-            for (let i = 0; i < medias.length; i++) {
-                if (medias[i]) {
-                    medias[i].volume = v;
-                    medias[i].muted = !!engineMuted;
-                }
+            if (engineAudio) {
+                engineAudio.volume = v;
+                engineAudio.muted = !!engineMuted;
             }
-        } catch (_) {}
-        if (window.__awSetAllVolume) window.__awSetAllVolume(v, !!engineMuted);
+            try {
+                const medias = document.querySelectorAll('audio, video');
+                for (let i = 0; i < medias.length; i++) {
+                    if (medias[i]) {
+                        medias[i].volume = v;
+                        medias[i].muted = !!engineMuted;
+                    }
+                }
+            } catch (_) {}
+            if (window.__awSetAllVolume) window.__awSetAllVolume(v, !!engineMuted);
+        } finally {
+            setTimeout(function () { isApplyingEngineVol = false; }, 0);
+        }
+        if (skipEvent) return;
         try {
             window.dispatchEvent(new CustomEvent('aurawave-volume-changed', {
                 detail: { volume: v, muted: !!engineMuted }
@@ -2300,22 +2323,165 @@ namespace SoundCloudDesktop
         } catch (_) {}
     }
 
-    function setMasterVolume(v) {
-        const n = Number(v);
-        if (!Number.isFinite(n)) return;
-        engineVolume = Math.max(0, Math.min(1, n));
-        if (n > 0 && engineMuted) engineMuted = false;
+    function readNativeVolumeSlider() {
+        const box = document.querySelector('.volume');
+        const sl = document.querySelector('.volume__sliderWrapper[aria-valuenow], .volume__sliderWrapper [role=\'slider\'][aria-valuenow]');
+        const raw = sl ? parseFloat(sl.getAttribute('aria-valuenow') || '') : NaN;
+        const hasVal = Number.isFinite(raw);
+        const vol = hasVal ? Math.max(0, Math.min(1, raw > 1 ? raw / 100 : raw)) : null;
+        const muted = !!(box && box.classList.contains('muted')) || (hasVal && vol === 0);
+        return { volume: vol, muted: muted, hasBox: !!box, hasValue: hasVal };
+    }
+
+    function syncFromNative() {
+        if (isSyncingToNative || pendingNativeVolSync) return false;
+        const nv = readNativeVolumeSlider();
+        if (!nv.hasBox && !nv.hasValue) return false;
+        if (Date.now() - lastEngineSetAt < 1500 && lastNativeSyncTarget !== null && nv.hasValue && Math.abs(nv.volume - lastNativeSyncTarget) <= 0.035 && nv.muted === !!engineMuted) {
+            return false;
+        }
+        let nextVol = engineVolume;
+        let nextMuted = !!engineMuted;
+        if (nv.muted) {
+            nextMuted = true;
+            if (nv.hasValue && nv.volume > 0) nextVol = nv.volume;
+        } else {
+            nextMuted = false;
+            if (nv.hasValue) nextVol = nv.volume;
+        }
+        if (Math.abs(nextVol - engineVolume) < 0.001 && nextMuted === !!engineMuted) return false;
+        engineVolume = nextVol;
+        engineMuted = nextMuted;
         try {
             localStorage.setItem('aw_volume', String(engineVolume));
             localStorage.setItem('aw_muted', engineMuted ? '1' : '0');
         } catch (_) {}
         applyVolumeToAllAudio();
+        return true;
+    }
+
+    function dispatchNativeVolClick(target, clientX, clientY) {
+        const down = { bubbles: true, cancelable: true, view: window, clientX: clientX, clientY: clientY, button: 0, buttons: 1 };
+        const up = { bubbles: true, cancelable: true, view: window, clientX: clientX, clientY: clientY, button: 0, buttons: 0 };
+        try { if (typeof PointerEvent === 'function') target.dispatchEvent(new PointerEvent('pointerdown', Object.assign({ pointerId: 1, pointerType: 'mouse', isPrimary: true }, down))); } catch (_) {}
+        try { target.dispatchEvent(new MouseEvent('mousedown', down)); } catch (_) {}
+        try { if (typeof PointerEvent === 'function') target.dispatchEvent(new PointerEvent('pointerup', Object.assign({ pointerId: 1, pointerType: 'mouse', isPrimary: true }, up))); } catch (_) {}
+        try { target.dispatchEvent(new MouseEvent('mouseup', up)); } catch (_) {}
+    }
+
+    function syncNativeVolumeDom(v, muted) {
+        if (nativeVolCalibTimer) {
+            clearTimeout(nativeVolCalibTimer);
+            nativeVolCalibTimer = 0;
+        }
+        const clamped = Math.max(0, Math.min(1, Number(v) || 0));
+        lastNativeSyncTarget = clamped;
+        lastEngineSetAt = Date.now();
+        const box = document.querySelector('.volume');
+        const btn = box ? box.querySelector('.volume__button') : document.querySelector('.volume__button');
+        if (box && btn && box.classList.contains('muted') !== !!muted) {
+            try { btn.click(); } catch (_) {}
+        }
+        if (muted) {
+            pendingNativeVolSync = false;
+            return;
+        }
+        const bg = document.querySelector('.volume__sliderBackground') || document.querySelector('.volume__sliderWrapper');
+        const wrap = document.querySelector('.volume__sliderWrapper');
+        const slider = document.querySelector('.volume__sliderWrapper[aria-valuenow], .volume__sliderWrapper [role=\'slider\'][aria-valuenow], .volume__sliderWrapper [role=\'slider\']');
+        const prog = document.querySelector('.volume__sliderProgress');
+        const target = bg || wrap;
+        const rect = target && target.getBoundingClientRect ? target.getBoundingClientRect() : null;
+        if (target && rect && rect.height > 0) {
+            pendingNativeVolSync = false;
+            const before = readNativeVolumeSlider().volume;
+            const clientX = rect.left + rect.width / 2;
+            const clientY = rect.bottom - clamped * rect.height;
+            dispatchNativeVolClick(target, clientX, clientY);
+            const calibrate = function () {
+                if (engineMuted || Math.abs(engineVolume - clamped) > 0.0005) return;
+                const actual = readNativeVolumeSlider().volume;
+                if (actual !== null && Math.abs(actual - clamped) > 0.004) {
+                    const corrected = Math.max(0, Math.min(1, clamped + (clamped - actual)));
+                    const r = target.getBoundingClientRect ? target.getBoundingClientRect() : rect;
+                    if (r && r.height > 0) {
+                        dispatchNativeVolClick(target, r.left + r.width / 2, r.bottom - corrected * r.height);
+                    }
+                    applyVolumeToAllAudio(true);
+                }
+            };
+            const after = readNativeVolumeSlider().volume;
+            if (after !== null && after !== before) {
+                if (Math.abs(after - clamped) > 0.004) calibrate();
+            } else {
+                nativeVolCalibTimer = setTimeout(function () {
+                    nativeVolCalibTimer = 0;
+                    calibrate();
+                }, 20);
+            }
+        } else {
+            pendingNativeVolSync = true;
+            const maxVal = slider ? parseFloat(slider.getAttribute('aria-valuemax') || '1') : 1;
+            const ariaVal = (Number.isFinite(maxVal) && maxVal > 1.5) ? String(Math.round(clamped * 100)) : clamped.toFixed(2);
+            if (wrap && wrap.hasAttribute('aria-valuenow')) wrap.setAttribute('aria-valuenow', ariaVal);
+            if (slider) slider.setAttribute('aria-valuenow', ariaVal);
+            if (prog) prog.style.height = Math.round(clamped * 100) + '%';
+        }
+    }
+
+    function flushPendingNativeVolSync() {
+        if (!pendingNativeVolSync) return;
+        const tryFlush = function () {
+            if (!pendingNativeVolSync) return false;
+            const bg = document.querySelector('.volume__sliderBackground') || document.querySelector('.volume__sliderWrapper');
+            const rect = bg && bg.getBoundingClientRect ? bg.getBoundingClientRect() : null;
+            if (rect && rect.height > 0) {
+                beginSyncToNative();
+                syncNativeVolumeDom(engineVolume, engineMuted);
+                return true;
+            }
+            return false;
+        };
+        if (!tryFlush()) setTimeout(tryFlush, 60);
+    }
+
+    function scheduleNativeVolumeSync() {
+        if (nativeVolDebounceTimer) clearTimeout(nativeVolDebounceTimer);
+        nativeVolDebounceTimer = setTimeout(function () {
+            nativeVolDebounceTimer = 0;
+            beginSyncToNative();
+            syncNativeVolumeDom(engineVolume, engineMuted);
+        }, 40);
+    }
+
+    function setMasterVolume(v) {
+        const n = Number(v);
+        if (!Number.isFinite(n)) return;
+        engineVolume = Math.max(0, Math.min(1, n));
+        if (n > 0 && engineMuted) engineMuted = false;
+        lastNativeSyncTarget = engineVolume;
+        lastEngineSetAt = Date.now();
+        try {
+            localStorage.setItem('aw_volume', String(engineVolume));
+            localStorage.setItem('aw_muted', engineMuted ? '1' : '0');
+        } catch (_) {}
+        beginSyncToNative();
+        applyVolumeToAllAudio();
+        scheduleNativeVolumeSync();
     }
 
     function toggleMasterMute() {
         engineMuted = !engineMuted;
+        lastNativeSyncTarget = engineVolume;
+        lastEngineSetAt = Date.now();
         try { localStorage.setItem('aw_muted', engineMuted ? '1' : '0'); } catch (_) {}
+        if (nativeVolDebounceTimer) {
+            clearTimeout(nativeVolDebounceTimer);
+            nativeVolDebounceTimer = 0;
+        }
+        beginSyncToNative();
         applyVolumeToAllAudio();
+        syncNativeVolumeDom(engineVolume, engineMuted);
         return engineMuted;
     }
 
@@ -3193,68 +3359,26 @@ namespace SoundCloudDesktop
         }
         const oldPill = document.getElementById('aw-smart-shuffle-pill');
         if (oldPill) oldPill.remove();
-        const volWrap = document.querySelector('.volume__sliderWrapper');
-        if (volWrap && !volWrap.__awVolHooked) {
-            volWrap.__awVolHooked = true;
-            ['pointerup', 'click', 'touchend'].forEach(function (evName) {
-                volWrap.addEventListener(evName, function () {
-                    setTimeout(function () {
-                        const sl = volWrap.querySelector('[role=\'slider\'], .volume__sliderProgress');
-                        if (sl) {
-                            const nv = parseFloat(sl.getAttribute('aria-valuenow') || '');
-                            if (Number.isFinite(nv)) {
-                                engineVolume = Math.max(0, Math.min(1, nv > 1 ? nv / 100 : nv));
-                                if (engineVolume > 0) engineMuted = false;
-                                try {
-                                    localStorage.setItem('aw_volume', String(engineVolume));
-                                    localStorage.setItem('aw_muted', engineMuted ? '1' : '0');
-                                } catch (_) {}
-                                if (engineAudio) {
-                                    engineAudio.volume = engineVolume;
-                                    engineAudio.muted = !!engineMuted;
-                                }
-                                try {
-                                    window.dispatchEvent(new CustomEvent('aurawave-volume-changed', {
-                                        detail: { volume: engineVolume, muted: !!engineMuted }
-                                    }));
-                                } catch (_) {}
-                            }
-                        }
-                    }, 40);
+        const volBox = document.querySelector('.volume');
+        if (volBox && !volBox.__awVolObs) {
+            try {
+                const obs = new MutationObserver(function () {
+                    if (isSyncingToNative || pendingNativeVolSync) return;
+                    syncFromNative();
                 });
-            });
-        }
-        const volBtn = document.querySelector('.volume__button');
-        if (volBtn && !volBtn.__awMuteHooked) {
-            volBtn.__awMuteHooked = true;
-            volBtn.addEventListener('click', function () {
-                setTimeout(function () {
-                    const volBox = volBtn.closest('.volume');
-                    const sl = document.querySelector('.volume__sliderWrapper [role=\'slider\']');
-                    const nv = sl ? parseFloat(sl.getAttribute('aria-valuenow') || '') : NaN;
-                    if (volBox && (volBox.classList.contains('muted') || nv === 0)) {
-                        engineMuted = true;
-                    } else {
-                        engineMuted = false;
-                        if (Number.isFinite(nv) && nv > 0) {
-                            engineVolume = Math.max(0, Math.min(1, nv > 1 ? nv / 100 : nv));
-                        }
-                    }
-                    try {
-                        localStorage.setItem('aw_volume', String(engineVolume));
-                        localStorage.setItem('aw_muted', engineMuted ? '1' : '0');
-                    } catch (_) {}
-                    if (engineAudio) {
-                        engineAudio.volume = engineVolume;
-                        engineAudio.muted = !!engineMuted;
-                    }
-                    try {
-                        window.dispatchEvent(new CustomEvent('aurawave-volume-changed', {
-                            detail: { volume: engineVolume, muted: !!engineMuted }
-                        }));
-                    } catch (_) {}
-                }, 40);
-            });
+                obs.observe(volBox, {
+                    attributes: true,
+                    attributeFilter: ['aria-valuenow', 'class'],
+                    subtree: true
+                });
+                volBox.__awVolObs = obs;
+            } catch (_) {}
+            if (!volBox.__awVolHoverHooked) {
+                volBox.__awVolHoverHooked = true;
+                ['mouseenter', 'pointerenter'].forEach(function (evName) {
+                    volBox.addEventListener(evName, flushPendingNativeVolSync);
+                });
+            }
         }
         const nextBtn = document.querySelector('.skipControl__next');
         if (nextBtn && !nextBtn.__awNextHooked) {
@@ -4016,6 +4140,7 @@ namespace SoundCloudDesktop
         setVolume: setMasterVolume,
         isMuted: function () { return !!engineMuted; },
         toggleMute: toggleMasterMute,
+        syncFromNative: syncFromNative,
         toggleLike: waveToggleLike,
         playQueueTrack: playQueueItem,
         stop: stopEngineAudio
