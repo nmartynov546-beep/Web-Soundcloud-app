@@ -2302,16 +2302,7 @@ namespace SoundCloudDesktop
                 engineAudio.volume = v;
                 engineAudio.muted = !!engineMuted;
             }
-            try {
-                const medias = document.querySelectorAll('audio, video');
-                for (let i = 0; i < medias.length; i++) {
-                    if (medias[i]) {
-                        medias[i].volume = v;
-                        medias[i].muted = !!engineMuted;
-                    }
-                }
-            } catch (_) {}
-            if (window.__awSetAllVolume) window.__awSetAllVolume(v, !!engineMuted);
+            if (engineState.active && window.__awSetAllVolume) window.__awSetAllVolume(v, !!engineMuted);
         } finally {
             setTimeout(function () { isApplyingEngineVol = false; }, 0);
         }
@@ -2322,6 +2313,18 @@ namespace SoundCloudDesktop
             }));
         } catch (_) {}
     }
+
+    ['play', 'playing', 'loadedmetadata'].forEach(function (evName) {
+        try {
+            document.addEventListener(evName, function (ev) {
+                if (isApplyingEngineVol) return;
+                const t = ev && ev.target;
+                if (!t || (t.tagName !== 'AUDIO' && t.tagName !== 'VIDEO')) return;
+                if (!engineState.active && t !== engineAudio) return;
+                applyVolumeToAllAudio(true);
+            }, true);
+        } catch (_) {}
+    });
 
     function readNativeVolumeSlider() {
         const box = document.querySelector('.volume');
@@ -2334,7 +2337,7 @@ namespace SoundCloudDesktop
     }
 
     function syncFromNative() {
-        if (isSyncingToNative || pendingNativeVolSync) return false;
+        if (isSyncingToNative || pendingNativeVolSync || isSwitchingTrack) return false;
         const nv = readNativeVolumeSlider();
         if (!nv.hasBox && !nv.hasValue) return false;
         if (Date.now() - lastEngineSetAt < 1500 && lastNativeSyncTarget !== null && nv.hasValue && Math.abs(nv.volume - lastNativeSyncTarget) <= 0.035 && nv.muted === !!engineMuted) {
@@ -2625,6 +2628,7 @@ namespace SoundCloudDesktop
             });
             engineAudio.addEventListener('play', function () {
                 if (!engineState.active) return;
+                applyVolumeToAllAudio(true);
                 window.__awUserPaused = false;
                 engineState.playing = true;
                 try { if (navigator.mediaSession) navigator.mediaSession.playbackState = 'playing'; } catch (_) {}
