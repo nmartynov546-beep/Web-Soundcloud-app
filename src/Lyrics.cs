@@ -1350,7 +1350,7 @@ namespace SoundCloudDesktop
 
     function upscaleArt(u) {
         if (!u) return '';
-        return u.replace(/-(?:large|t200x200|t120x120|t50x50|badge|small|tiny)(\.[a-z0-9]+(?:\?.*)?)$/i, '-t500x500$1');
+        return u.replace(/-(?:large|t300x300|t200x200|t120x120|t50x50|small|tiny|badge|crop|mini)(\.[a-z0-9]+(?:\?.*)?)$/i, '-t500x500$1');
     }
     function send(o) { try { window.chrome.webview.postMessage(JSON.stringify(o)); } catch (_) {} }
     function $(s) { return document.querySelector(s); }
@@ -1664,10 +1664,10 @@ namespace SoundCloudDesktop
         '#sc-lyr-page .hero::-webkit-scrollbar{display:none}' +
         '#sc-lyr-page .card{background:#2c2c2c;border:1px solid rgba(255,255,255,.08);border-radius:8px;padding:16px;box-shadow:0 8px 32px rgba(0,0,0,.45);box-sizing:border-box}' +
         '#sc-lyr-page .card-now{padding:0;overflow:hidden}' +
-        '#sc-lyr-page .art-hero{position:relative;width:100%;aspect-ratio:1.52/1;max-height:208px;background:#202020;overflow:hidden}' +
+        '#sc-lyr-page .art-hero{position:relative;width:100%;height:auto;aspect-ratio:1/1;background:#202020;border-radius:10px;overflow:hidden}' +
         '#sc-lyr-page .art-hero::after{content:\x27\x27;position:absolute;inset:0;background:linear-gradient(to top,#2c2c2c 4%,rgba(44,44,44,.25) 48%,transparent 88%);pointer-events:none}' +
-        '#sc-lyr-page .art-hero .art{width:100%;height:100%;border:0;border-radius:0;box-shadow:none;background-size:cover;background-position:center;display:flex;align-items:center;justify-content:center}' +
-        '#sc-lyr-page .art-hero .art img{width:76px;height:76px;border-radius:6px;box-shadow:0 4px 16px rgba(0,0,0,.4)}' +
+        '#sc-lyr-page .art-hero .art{width:100%;height:100%;border:0;border-radius:10px;box-shadow:none;background-size:cover;background-position:center;display:flex;align-items:center;justify-content:center}' +
+        '#sc-lyr-page .art-hero .art img{width:100%;height:100%;object-fit:cover;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.4)}' +
         '#sc-lyr-page .art-top-pill{position:absolute;top:12px;left:12px;z-index:2;display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:5px;background:rgba(32,32,32,.88);font-size:11px;font-weight:500;color:#f3f3f3;border:1px solid rgba(255,255,255,.08)}' +
         '#sc-lyr-page .art-overlay{position:absolute;left:14px;right:14px;bottom:10px;z-index:2;display:flex;align-items:flex-end;justify-content:space-between;gap:10px}' +
         '#sc-lyr-page .card-sub{font-size:10.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:rgba(255,255,255,.72);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
