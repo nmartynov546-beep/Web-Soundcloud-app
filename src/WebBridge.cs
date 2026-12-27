@@ -831,7 +831,32 @@ namespace SoundCloudDesktop
                 color: var(--sc-muted) !important;
             }
 
-            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .trackItem:hover,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .trackList__item {
+                width: 100% !important;
+                box-sizing: border-box !important;
+            }
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .trackItem {
+                width: 100% !important;
+                box-sizing: border-box !important;
+                margin: 0 0 4px 0 !important;
+                padding-right: 16px !important;
+                border: 1px solid var(--sc-border) !important;
+                border-radius: 10px !important;
+            }
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .trackItem:hover {
+                margin: 0 0 4px 0 !important;
+                padding-right: 16px !important;
+                background-color: var(--sc-surface-2) !important;
+            }
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .trackItem__additional,
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .trackItem__actions {
+                right: 12px !important;
+                padding-right: 4px !important;
+            }
+            html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .trackItem__actions {
+                background: transparent !important;
+                background-color: transparent !important;
+            }
             html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .compactTrackListItem:hover,
             html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .dropdownContent a:hover,
             html:is(.sc-theme-aurawave, .sc-theme-retro, .sc-theme-snoop, .sc-theme-yandex, .sc-theme-dark, .sc-theme-amoled, .sc-theme-light, .sc-theme-cyber, .sc-theme-ocean, .sc-theme-graphite, .sc-theme-nord, .sc-theme-dracula, .sc-theme-gruvbox, .sc-theme-forest, .sc-theme-sakura, .sc-theme-paper, .sc-theme-custom) .dropdownContent button:hover {
@@ -1755,13 +1780,30 @@ namespace SoundCloudDesktop
 
         let positionSec = 0;
         let durationSec = 0;
-        const passedEl = document.querySelector('.playbackTimeline__timePassed span[aria-hidden], .playbackTimeline__timePassed');
-        const durEl = document.querySelector('.playbackTimeline__duration span[aria-hidden], .playbackTimeline__duration');
-        if (passedEl) positionSec = parseClockSec(passedEl.textContent);
-        if (durEl) {
-            const rawDurTxt = (durEl.textContent || '').trim();
-            const parsedDur = parseClockSec(rawDurTxt);
-            durationSec = rawDurTxt.indexOf('-') === 0 ? (positionSec + parsedDur) : parsedDur;
+        const wrapEl = document.querySelector('.playbackTimeline__progressWrapper[aria-valuenow]');
+        if (wrapEl) {
+            const vNow = parseFloat(wrapEl.getAttribute('aria-valuenow'));
+            const vMax = parseFloat(wrapEl.getAttribute('aria-valuemax'));
+            if (isFinite(vNow) && vNow >= 0) positionSec = vNow;
+            if (isFinite(vMax) && vMax > 1) durationSec = vMax;
+        }
+        if (positionSec <= 0) {
+            const passedEl = document.querySelector('.playbackTimeline__timePassed span[aria-hidden]') ||
+                document.querySelector('.playbackTimeline__timePassed span:not(.sc-visuallyhidden)');
+            if (passedEl) positionSec = parseClockSec(passedEl.textContent);
+        }
+        if (durationSec <= 1) {
+            const durEl = document.querySelector('.playbackTimeline__duration span[aria-hidden]') ||
+                document.querySelector('.playbackTimeline__duration span:not(.sc-visuallyhidden)');
+            if (durEl) {
+                const rawDurTxt = (durEl.textContent || '').trim();
+                const parsedDur = parseClockSec(rawDurTxt);
+                if (parsedDur > 0) {
+                    durationSec = (rawDurTxt.indexOf('-') === 0 || rawDurTxt.indexOf('\u2212') === 0)
+                        ? (positionSec + parsedDur)
+                        : parsedDur;
+                }
+            }
         }
         if (positionSec <= 0 || durationSec <= 0) {
             const medias = document.querySelectorAll('audio');
