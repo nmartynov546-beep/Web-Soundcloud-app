@@ -1742,11 +1742,13 @@ namespace SoundCloudDesktop
             string trackUrl = GetString(msg, "trackUrl");
             string artworkUrl = GetString(msg, "artworkUrl");
             string pageUrl = GetString(msg, "pageUrl");
+            double positionSec = GetDouble(msg, "positionSec");
+            double durationSec = GetDouble(msg, "durationSec");
 
             _isPlaying = playing;
             if (_discordRpc != null)
             {
-                _discordRpc.Update(title, artist, artworkUrl, playing);
+                _discordRpc.Update(title, artist, artworkUrl, playing, positionSec, durationSec);
             }
             if (!string.IsNullOrWhiteSpace(trackUrl))
             {
@@ -3631,6 +3633,24 @@ namespace SoundCloudDesktop
                 }
             }
             return false;
+        }
+
+        private static double GetDouble(Dictionary<string, object> map, string key)
+        {
+            object val;
+            if (map != null && map.TryGetValue(key, out val) && val != null)
+            {
+                if (val is double) return (double)val;
+                if (val is decimal) return (double)(decimal)val;
+                if (val is int) return (int)val;
+                if (val is long) return (long)val;
+                double parsed;
+                if (double.TryParse(Convert.ToString(val, CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out parsed))
+                {
+                    return parsed;
+                }
+            }
+            return 0.0;
         }
 
         private static string Truncate(string value, int maxLen)

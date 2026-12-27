@@ -1681,16 +1681,37 @@ namespace SoundCloudDesktop
         } catch (_) {}
     }
 
+    function parseClockSec(txt) {
+        if (!txt) return 0;
+        const clean = String(txt).replace(/[^0-9:]/g, '');
+        if (!clean) return 0;
+        const parts = clean.split(':');
+        let sec = 0;
+        for (let i = 0; i < parts.length; i++) {
+            const n = parseInt(parts[i], 10);
+            if (!isFinite(n)) return 0;
+            sec = sec * 60 + n;
+        }
+        return sec >= 0 ? sec : 0;
+    }
+
     function getTrackState() {
         const eng = window.__scEngineState;
         if (eng && eng.active && eng.title) {
+            const ea = document.getElementById('aw-engine-audio');
+            let pos = (ea && isFinite(ea.currentTime) && ea.currentTime >= 0) ? ea.currentTime : (Number(eng.currentTime) || 0);
+            let dur = (ea && isFinite(ea.duration) && ea.duration > 0) ? ea.duration : (Number(eng.duration) || 0);
+            if (!isFinite(pos) || pos < 0) pos = 0;
+            if (!isFinite(dur) || dur < 0) dur = 0;
             return {
                 type: 'playerState',
                 playing: !!eng.playing,
                 title: eng.title || '',
                 artist: eng.artist || '',
                 trackUrl: eng.permalink || location.href,
-                artworkUrl: eng.artwork || '',
+                artworkUrl: upscaleArtUrl(eng.artwork || ''),
+                positionSec: pos,
+                durationSec: dur,
                 pageUrl: location.href,
                 canGoBack: history.length > 1
             };
@@ -1710,7 +1731,7 @@ namespace SoundCloudDesktop
             artist = navigator.mediaSession.metadata.artist || '';
             const arts = navigator.mediaSession.metadata.artwork;
             if (arts && arts.length) {
-                artworkUrl = arts[arts.length - 1].src || '';
+                artworkUrl = upscaleArtUrl(arts[arts.length - 1].src || '');
             }
         }
 
@@ -1732,13 +1753,38 @@ namespace SoundCloudDesktop
             }
         }
 
+        let positionSec = 0;
+        let durationSec = 0;
+        const passedEl = document.querySelector('.playbackTimeline__timePassed span[aria-hidden], .playbackTimeline__timePassed');
+        const durEl = document.querySelector('.playbackTimeline__duration span[aria-hidden], .playbackTimeline__duration');
+        if (passedEl) positionSec = parseClockSec(passedEl.textContent);
+        if (durEl) {
+            const rawDurTxt = (durEl.textContent || '').trim();
+            const parsedDur = parseClockSec(rawDurTxt);
+            durationSec = rawDurTxt.indexOf('-') === 0 ? (positionSec + parsedDur) : parsedDur;
+        }
+        if (positionSec <= 0 || durationSec <= 0) {
+            const medias = document.querySelectorAll('audio');
+            for (let i = 0; i < medias.length; i++) {
+                const m = medias[i];
+                if (!m) continue;
+                if (!m.paused || (durationSec <= 0 && isFinite(m.duration) && m.duration > 0)) {
+                    if (positionSec <= 0 && isFinite(m.currentTime) && m.currentTime >= 0) positionSec = m.currentTime;
+                    if (durationSec <= 0 && isFinite(m.duration) && m.duration > 0) durationSec = m.duration;
+                    if (!m.paused) break;
+                }
+            }
+        }
+
         return {
             type: 'playerState',
             playing: isPlaying,
             title: title,
             artist: artist,
             trackUrl: trackUrl,
-            artworkUrl: artworkUrl,
+            artworkUrl: upscaleArtUrl(artworkUrl),
+            positionSec: positionSec,
+            durationSec: durationSec,
             pageUrl: location.href,
             canGoBack: history.length > 1
         };
@@ -1784,7 +1830,8 @@ namespace SoundCloudDesktop
 
     function upscaleArtUrl(u) {
         if (!u) return '';
-        return u.replace(/-(?:large|t200x200|t120x120|t50x50|badge|small|tiny)(\.[a-z0-9]+(?:\?.*)?)$/i, '-t500x500$1');
+        if (!/sndcdn\.com/i.test(u)) return u;
+        return u.replace(/-(?:large|t\d+x\d+|badge|small|tiny|crop|mini)(\.[a-z0-9]+(?:\?.*)?)$/i, '-t500x500$1');
     }
 
     function normalizeTrackObj(t) {
@@ -4151,6 +4198,10 @@ namespace SoundCloudDesktop
     };
 
     let lastSig = '';
+    let lastSentPos = 0;
+    let lastSentDur = 0;
+    let lastSentPlaying = false;
+    let lastSentAt = 0;
     function pushStateIfChanged(force) {
         if (!(window.__scEngineState && window.__scEngineState.active)) {
             const oldOv = document.getElementById('aw-native-art-ov');
@@ -4167,8 +4218,21 @@ namespace SoundCloudDesktop
             }
         } catch (_) {}
         const sig = [st.playing, st.title, st.artist, st.trackUrl, st.artworkUrl, st.pageUrl].join('|');
-        if (force || sig !== lastSig) {
+        const nowMs = Date.now();
+        const pos = Number(st.positionSec) || 0;
+        const dur = Number(st.durationSec) || 0;
+        const durBecameValid = (dur > 1 && !(lastSentDur > 1)) || (dur > 1 && Math.abs(dur - lastSentDur) > 2);
+        let seekJumped = false;
+        if (st.playing && lastSentPlaying && sig === lastSig && lastSentAt > 0) {
+            const expectedPos = lastSentPos + (nowMs - lastSentAt) / 1000;
+            if (Math.abs(pos - expectedPos) > 2.5) seekJumped = true;
+        }
+        if (force || sig !== lastSig || durBecameValid || seekJumped) {
             lastSig = sig;
+            lastSentPos = pos;
+            lastSentDur = dur;
+            lastSentPlaying = !!st.playing;
+            lastSentAt = nowMs;
             sendMsg(st);
         }
     }

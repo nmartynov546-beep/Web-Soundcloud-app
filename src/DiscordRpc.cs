@@ -28,8 +28,11 @@ namespace SoundCloudDesktop
         private string _artworkUrl = "";
         private bool _playing;
         private long _startEpoch;
+        private long _endEpoch;
 
         private string _lastSentKey = null;
+        private long _lastSentStart;
+        private long _lastSentEnd;
         private bool _hasConnected;
 
         public DiscordRpcClient(bool enabled)
@@ -52,31 +55,43 @@ namespace SoundCloudDesktop
             try { _wake.Set(); } catch { }
         }
 
-        public void Update(string title, string artist, string artworkUrl, bool playing)
+        public void Update(string title, string artist, string artworkUrl, bool playing, double positionSec = 0, double durationSec = 0)
         {
             string normTitle = (title ?? "").Trim();
             string normArtist = (artist ?? "").Trim();
             string normArt = (artworkUrl ?? "").Trim();
+            if (double.IsNaN(positionSec) || double.IsInfinity(positionSec) || positionSec < 0) positionSec = 0;
+            if (double.IsNaN(durationSec) || double.IsInfinity(durationSec) || durationSec < 0) durationSec = 0;
+
+            long nowSec = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            long newStart = 0;
+            long newEnd = 0;
+            if (playing)
+            {
+                newStart = nowSec - (long)Math.Round(Math.Max(0.0, positionSec));
+                newEnd = (durationSec > 1.0 && positionSec <= durationSec + 2.0)
+                    ? newStart + (long)Math.Round(durationSec)
+                    : 0;
+            }
 
             lock (_lock)
             {
-                bool trackChanged = !string.Equals(_title, normTitle, StringComparison.Ordinal) ||
-                                    !string.Equals(_artist, normArtist, StringComparison.Ordinal);
-                bool stateChanged = trackChanged ||
-                                    !string.Equals(_artworkUrl, normArt, StringComparison.Ordinal) ||
-                                    _playing != playing;
+                bool metaChanged = !string.Equals(_title, normTitle, StringComparison.Ordinal) ||
+                                   !string.Equals(_artist, normArtist, StringComparison.Ordinal) ||
+                                   !string.Equals(_artworkUrl, normArt, StringComparison.Ordinal) ||
+                                   _playing != playing;
+                bool timeChanged = playing && (
+                    Math.Abs(newStart - _lastSentStart) > 2 ||
+                    Math.Abs(newEnd - _lastSentEnd) > 2);
 
-                if (!stateChanged) return;
-
-                if (playing && (trackChanged || !_playing))
-                {
-                    _startEpoch = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-                }
+                if (!metaChanged && !timeChanged) return;
 
                 _title = normTitle;
                 _artist = normArtist;
                 _artworkUrl = normArt;
                 _playing = playing;
+                _startEpoch = newStart;
+                _endEpoch = newEnd;
                 _dirty = true;
             }
 
@@ -99,6 +114,7 @@ namespace SoundCloudDesktop
                     string art;
                     bool playing;
                     long startEpoch;
+                    long endEpoch;
 
                     lock (_lock)
                     {
@@ -109,6 +125,7 @@ namespace SoundCloudDesktop
                         art = _artworkUrl;
                         playing = _playing;
                         startEpoch = _startEpoch;
+                        endEpoch = _endEpoch;
                     }
 
                     if (!enabled)
@@ -118,13 +135,14 @@ namespace SoundCloudDesktop
                             try { SendClearActivity(); } catch { }
                             ClosePipe();
                             _lastSentKey = null;
+                            lock (_lock) { _lastSentStart = 0; _lastSentEnd = 0; }
                         }
                         lock (_lock) { _dirty = false; }
                         continue;
                     }
 
                     string key = playing
-                        ? ("1|" + title + "|" + artist + "|" + art + "|" + startEpoch)
+                        ? ("1|" + title + "|" + artist + "|" + art + "|" + startEpoch + "|" + endEpoch)
                         : ("0|" + title + "|" + artist);
 
                     if (!dirty && _hasConnected && string.Equals(_lastSentKey, key, StringComparison.Ordinal))
@@ -144,11 +162,17 @@ namespace SoundCloudDesktop
                             SendClearActivity();
                             _lastSentKey = "CLEAR";
                         }
+                        lock (_lock) { _lastSentStart = 0; _lastSentEnd = 0; }
                     }
                     else
                     {
-                        SendSetActivity(title, artist, art, playing, startEpoch);
+                        SendSetActivity(title, artist, art, playing, startEpoch, endEpoch);
                         _lastSentKey = key;
+                        lock (_lock)
+                        {
+                            _lastSentStart = playing ? startEpoch : 0;
+                            _lastSentEnd = playing ? endEpoch : 0;
+                        }
                     }
 
                     lock (_lock) { _dirty = false; }
@@ -157,6 +181,7 @@ namespace SoundCloudDesktop
                 {
                     ClosePipe();
                     _lastSentKey = null;
+                    lock (_lock) { _lastSentStart = 0; _lastSentEnd = 0; }
                 }
             }
 
@@ -217,7 +242,7 @@ namespace SoundCloudDesktop
             return false;
         }
 
-        private void SendSetActivity(string title, string artist, string artUrl, bool playing, long startEpoch)
+        private void SendSetActivity(string title, string artist, string artUrl, bool playing, long startEpoch, long endEpoch)
         {
             Dictionary<string, object> activity = new Dictionary<string, object>();
             activity["type"] = 2; // Listening
@@ -230,6 +255,10 @@ namespace SoundCloudDesktop
             {
                 Dictionary<string, object> ts = new Dictionary<string, object>();
                 ts["start"] = startEpoch;
+                if (endEpoch > startEpoch)
+                {
+                    ts["end"] = endEpoch;
+                }
                 activity["timestamps"] = ts;
             }
 

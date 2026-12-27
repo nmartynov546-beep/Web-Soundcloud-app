@@ -1348,9 +1348,40 @@ namespace SoundCloudDesktop
     }
  catch (_) {}
 
-    function upscaleArt(u) {
+    function upscaleArtTo(u, size) {
         if (!u) return '';
-        return u.replace(/-(?:large|t300x300|t200x200|t120x120|t50x50|small|tiny|badge|crop|mini)(\.[a-z0-9]+(?:\?.*)?)$/i, '-t500x500$1');
+        if (!/sndcdn\.com/i.test(u)) return u;
+        return u.replace(/-(?:large|small|tiny|badge|crop|mini|original|t\d+x\d+)(\.[a-z0-9]+(?:\?.*)?)$/i, '-' + size + '$1');
+    }
+    function upscaleArt(u) {
+        return upscaleArtTo(u, 'original');
+    }
+    function upscaleArt500(u) {
+        return upscaleArtTo(u, 't500x500');
+    }
+    function attachArtFallback(img, rawUrl, onFallback) {
+        if (!img || !rawUrl) return;
+        var origUrl = upscaleArt(rawUrl);
+        var midUrl = upscaleArt500(rawUrl);
+        img.dataset.artStage = (origUrl !== midUrl) ? 'orig' : ((midUrl !== rawUrl) ? '500' : 'raw');
+        img.onerror = function () {
+            var stage = img.dataset.artStage || 'raw';
+            if (stage === 'orig' && midUrl && midUrl !== img.src) {
+                img.dataset.artStage = '500';
+                img.src = midUrl;
+                if (onFallback) onFallback(midUrl);
+            } else if ((stage === 'orig' || stage === '500') && rawUrl && rawUrl !== origUrl && rawUrl !== midUrl && rawUrl !== img.src) {
+                img.dataset.artStage = 'raw';
+                img.src = rawUrl;
+                if (onFallback) onFallback(rawUrl);
+            } else {
+                img.dataset.artStage = 'done';
+                img.onerror = null;
+                img.style.display = 'none';
+                if (onFallback) onFallback('');
+            }
+        };
+        img.src = origUrl;
     }
     function send(o) { try { window.chrome.webview.postMessage(JSON.stringify(o)); } catch (_) {} }
     function $(s) { return document.querySelector(s); }
@@ -1373,30 +1404,35 @@ namespace SoundCloudDesktop
         var cs = Math.floor((s % 1) * 100);
         return (m < 10 ? '0' : '') + m + ':' + (sec < 10 ? '0' : '') + sec + ':' + (cs < 10 ? '0' : '') + cs;
     }
-    function getArtwork() {
+    function getRawArtwork() {
         if (navigator.mediaSession && navigator.mediaSession.metadata && navigator.mediaSession.metadata.artwork && navigator.mediaSession.metadata.artwork.length) {
             var a = navigator.mediaSession.metadata.artwork;
-            return upscaleArt(a[a.length - 1].src || '');
+            return a[a.length - 1].src || '';
         }
         var img = $('.playbackSoundBadge img');
-        if (img && img.src) return upscaleArt(img.src);
+        if (img && img.src) return img.src;
         var sp = $('.playbackSoundBadge .sc-artwork');
         if (sp) {
             var bg = (sp.style && sp.style.backgroundImage) || window.getComputedStyle(sp).backgroundImage || '';
             var m = bg.match(/url\(['\x22]?([^'\x22]+)['\x22]?\)/);
-            if (m) return upscaleArt(m[1]);
+            if (m) return m[1];
         }
         return '';
+    }
+    function getArtwork() {
+        return upscaleArt(getRawArtwork());
     }
     function info() {
         var es = window.__scEngineState;
         if (es && es.active && es.title) {
+            var rawEsArt = es.artwork || '';
             return {
                 title: es.title || '',
                 artist: es.artist || '',
                 duration: (isFinite(es.duration) && es.duration > 0) ? es.duration : NaN,
                 durationText: (isFinite(es.duration) && es.duration > 0) ? fmtT(es.duration) : '',
-                artwork: upscaleArt(es.artwork || ''),
+                artwork: upscaleArt(rawEsArt),
+                artworkRaw: rawEsArt,
                 trackUrl: es.permalink || location.href,
                 engineMode: es.mode || 'wave',
                 codec: es.codec || 'MP3',
@@ -1420,12 +1456,14 @@ namespace SoundCloudDesktop
         var dtInfo = readDomTime();
         var likeBtn = $('.playbackSoundBadge__actions .sc-button-like');
         var liked = !!(likeBtn && likeBtn.classList.contains('sc-button-selected'));
+        var rawArt = getRawArtwork();
         return {
             title: title,
             artist: artist,
             duration: parseDurFromEl(d, dtInfo.domPos),
             durationText: durTxt,
-            artwork: getArtwork(),
+            artwork: upscaleArt(rawArt),
+            artworkRaw: rawArt,
             trackUrl: (tEl && tEl.href) ? tEl.href : location.href,
             engineMode: (es && es.shuffleOn) ? 'shuffle' : 'sc',
             codec: (window.__scDesktopAudioQuality === 'mp3') ? 'MP3' : 'OPUS',
@@ -1667,7 +1705,7 @@ namespace SoundCloudDesktop
         '#sc-lyr-page .art-hero{position:relative;width:100%;height:auto;aspect-ratio:1/1;background:#202020;border-radius:10px;overflow:hidden}' +
         '#sc-lyr-page .art-hero::after{content:\x27\x27;position:absolute;inset:0;background:linear-gradient(to top,#2c2c2c 4%,rgba(44,44,44,.25) 48%,transparent 88%);pointer-events:none}' +
         '#sc-lyr-page .art-hero .art{width:100%;height:100%;border:0;border-radius:10px;box-shadow:none;background-size:cover;background-position:center;display:flex;align-items:center;justify-content:center}' +
-        '#sc-lyr-page .art-hero .art img{width:100%;height:100%;object-fit:cover;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.4)}' +
+        '#sc-lyr-page .art-hero .art img{width:100%;height:100%;object-fit:cover;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.4);image-rendering:auto;filter:none}' +
         '#sc-lyr-page .art-top-pill{position:absolute;top:12px;left:12px;z-index:2;display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:5px;background:rgba(32,32,32,.88);font-size:11px;font-weight:500;color:#f3f3f3;border:1px solid rgba(255,255,255,.08)}' +
         '#sc-lyr-page .art-overlay{position:absolute;left:14px;right:14px;bottom:10px;z-index:2;display:flex;align-items:flex-end;justify-content:space-between;gap:10px}' +
         '#sc-lyr-page .card-sub{font-size:10.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:rgba(255,255,255,.72);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
@@ -1952,8 +1990,8 @@ namespace SoundCloudDesktop
                 : '\u0424\u043e\u043d \u043f\u043e \u043e\u0431\u043b\u043e\u0436\u043a\u0435 \u0442\u0440\u0435\u043a\u0430: \u0412\u042b\u041a\u041b (\u0430\u043a\u0442\u0438\u0432\u0435\u043d \u0444\u043e\u043d \u0442\u0435\u043c\u044b)';
         }
         if (pBg && (forceArt || enabled !== S.uiSyncBg)) {
-            if (enabled && S.lastArt) {
-                var bgArt = upscaleArt(S.lastArt);
+            if (enabled && (S.lastBgArt || S.lastArt)) {
+                var bgArt = S.lastBgArt || upscaleArt(S.lastArt);
                 pBg.style.backgroundImage = 'url(\'' + bgArt.replace(/'/g, '%27') + '\')';
             } else {
                 pBg.style.backgroundImage = 'none';
@@ -2085,8 +2123,8 @@ namespace SoundCloudDesktop
         var ico = el('div', 'pop-ico', icoWrap);
         if (imgUrl) {
             var artImg = document.createElement('img');
-            artImg.src = imgUrl;
             artImg.alt = '';
+            attachArtFallback(artImg, imgUrl);
             ico.appendChild(artImg);
             if (iconSrc) {
                 var badge = document.createElement('img');
@@ -3698,12 +3736,34 @@ namespace SoundCloudDesktop
         if (i.artwork !== S.lastArt) {
             S.lastArt = i.artwork;
             if (i.artwork) {
-                var hiArt = upscaleArt(i.artwork);
+                var rawArtSrc = i.artworkRaw || i.artwork;
+                var hiArt = upscaleArt(rawArtSrc);
+                S.lastBgArt = hiArt;
                 var cssUrl = 'url(\'' + hiArt.replace(/'/g, '%27') + '\')';
                 if (pBg) pBg.style.backgroundImage = isSyncBgEnabled() ? cssUrl : 'none';
-                if (pArt) { pArt.style.backgroundImage = cssUrl; pArt.innerHTML = ''; }
                 if (pIslArt) { pIslArt.style.backgroundImage = cssUrl; pIslArt.innerHTML = ''; }
+                if (pArt) {
+                    pArt.style.backgroundImage = 'none';
+                    pArt.innerHTML = '';
+                    var coverImg = document.createElement('img');
+                    coverImg.alt = '';
+                    coverImg.decoding = 'async';
+                    attachArtFallback(coverImg, rawArtSrc, function (nextUrl) {
+                        S.lastBgArt = nextUrl || '';
+                        if (nextUrl) {
+                            var nextCss = 'url(\'' + nextUrl.replace(/'/g, '%27') + '\')';
+                            if (pBg && isSyncBgEnabled()) pBg.style.backgroundImage = nextCss;
+                            if (pIslArt) pIslArt.style.backgroundImage = nextCss;
+                        } else {
+                            if (pBg) pBg.style.backgroundImage = 'none';
+                            if (pArt) setIconEl(pArt, 'music', '\u266B');
+                            if (pIslArt) { pIslArt.style.backgroundImage = 'none'; setIconEl(pIslArt, 'music', '\u266B'); }
+                        }
+                    });
+                    pArt.appendChild(coverImg);
+                }
             } else {
+                S.lastBgArt = '';
                 if (pBg) pBg.style.backgroundImage = 'none';
                 if (pArt) { pArt.style.backgroundImage = 'none'; setIconEl(pArt, 'music', '\u266B'); }
                 if (pIslArt) { pIslArt.style.backgroundImage = 'none'; setIconEl(pIslArt, 'music', '\u266B'); }
